@@ -226,6 +226,10 @@ func New(d Deps) *Panel {
 		h.OpencodeDB = d.Paths.OpencodeDB()
 		h.OpencodeProfile = ps[0].Name
 	}
+	if ps := d.Config.ProfilesFor(history.Agy); len(ps) > 0 {
+		h.AgyDir = d.Paths.AgyDir()
+		h.AgyProfile = ps[0].Name
+	}
 	return &Panel{
 		d: d, prefs: config.LoadPrefs(d.Paths.Prefs()), hist: h,
 		recentC: make(chan []history.Entry, 1), metrics: map[string]float64{},

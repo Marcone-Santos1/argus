@@ -3,6 +3,7 @@ package history
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -141,6 +142,63 @@ func TestOpencodeRows(t *testing.T) {
 	if e.Tool != Opencode || e.ID != "ses_a" || e.Dir != "/p/api" || e.Title != "Fix build" ||
 		e.Profile != "opencode" || e.Updated.UnixMilli() != 1795000000000 {
 		t.Fatalf("entry: %+v", e)
+	}
+}
+
+func TestAgyRows(t *testing.T) {
+	out := "99449ef5-9e0e\x1f[\"file:///Users/m/Projects/my%20game\"]\x1fGame Design\x1fhello\x1f2026-11-30 14:25:07.215725+00:00\x1e\n" +
+		"a4118850-365f\x1f[\"file:///Users/m/api\"]\x1f\x1fOlá, tu tem acesso?\x1f2026-11-14 15:08:59+00:00\x1e\n" +
+		"bad;id\x1f[]\x1fx\x1fy\x1f2026-11-14 15:08:59+00:00\x1e\n"
+	es := ParseAgyRows(out, "antigravity")
+	if len(es) != 2 {
+		t.Fatalf("rows (an unsafe id is dropped): %+v", es)
+	}
+	e := es[0]
+	if e.Tool != Agy || e.ID != "99449ef5-9e0e" || e.Dir != "/Users/m/Projects/my game" || e.Title != "Game Design" ||
+		e.Profile != "antigravity" || !e.Updated.Equal(time.Date(2026, 11, 30, 14, 25, 7, 215725000, time.UTC)) {
+		t.Fatalf("entry: %+v", e)
+	}
+	if es[1].Title != "Olá, tu tem acesso?" || es[1].Dir != "/Users/m/api" {
+		t.Fatalf("without a title the first message names it: %+v", es[1])
+	}
+	if got := strings.Join(ResumeArgs(Agy, "99449ef5"), " "); got != "--resume 99449ef5" {
+		t.Errorf("agy resume: %v", got)
+	}
+}
+
+func TestAgyLoad(t *testing.T) {
+	bin, err := exec.LookPath("sqlite3")
+	if err != nil {
+		t.Skip("sqlite3 not installed")
+	}
+	agyDir, work := t.TempDir(), t.TempDir()
+	db := filepath.Join(agyDir, "conversation_summaries.db")
+	uri, _ := json.Marshal([]string{"file://" + work})
+	sql := `pragma journal_mode=wal;
+create table conversation_summaries (conversation_id text primary key, title text not null default '',
+  preview text not null default '', last_modified_time datetime not null, workspace_uris text not null,
+  parent_conversation_id text not null default '', killed numeric not null default false);
+insert into conversation_summaries values ('kept-1', 'Kept', '', '2026-11-30 14:25:07+00:00', '` + string(uri) + `', '', 0);
+insert into conversation_summaries values ('deleted-1', 'Deleted', '', '2026-11-30 14:20:00+00:00', '` + string(uri) + `', '', 0);
+insert into conversation_summaries values ('child-1', 'Subagent', '', '2026-11-30 14:21:00+00:00', '` + string(uri) + `', 'kept-1', 0);
+insert into conversation_summaries values ('multi-1', '', 'first line
+second line', '2026-11-30 14:22:00+00:00', '` + string(uri) + `', '', 0);`
+	if out, err := exec.Command(bin, db, sql).CombinedOutput(); err != nil {
+		t.Fatalf("sqlite3: %v %s", err, out)
+	}
+	_ = os.MkdirAll(filepath.Join(agyDir, "conversations"), 0o755)
+	for _, id := range []string{"kept-1", "child-1", "multi-1"} { // deleted-1 has no saved conversation
+		_ = os.WriteFile(filepath.Join(agyDir, "conversations", id+".db"), nil, 0o644)
+	}
+	l := &Loader{ClaudeProjects: t.TempDir(), AgyDir: agyDir, AgyProfile: "antigravity", SQLite: bin}
+	es := l.Load()
+	var got []string
+	for _, e := range es {
+		got = append(got, e.ID+"="+e.Title)
+	}
+	// With agy closed the WAL shared memory is gone: the immutable read still works.
+	if strings.Join(got, ",") != "kept-1=Kept,multi-1=first line second line" {
+		t.Fatalf("entries: %v", got)
 	}
 }
 

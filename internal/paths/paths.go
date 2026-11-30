@@ -85,10 +85,11 @@ func (p Paths) GeminiSettings() string { return filepath.Join(p.Home, ".gemini",
 // AgyHooks is Antigravity's global hook file, read by its CLI (agy).
 func (p Paths) AgyHooks() string { return filepath.Join(p.Home, ".gemini", "config", "hooks.json") }
 
+// AgyDir is the data folder of Antigravity's CLI (settings, conversations).
+func (p Paths) AgyDir() string { return filepath.Join(p.Home, ".gemini", "antigravity-cli") }
+
 // AgySettings is the settings file of Antigravity's CLI (it holds its status line).
-func (p Paths) AgySettings() string {
-	return filepath.Join(p.Home, ".gemini", "antigravity-cli", "settings.json")
-}
+func (p Paths) AgySettings() string { return filepath.Join(p.AgyDir(), "settings.json") }
 
 // Expand replaces a leading "~" with the home directory.
 func (p Paths) Expand(s string) string {

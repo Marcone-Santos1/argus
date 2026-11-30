@@ -1,5 +1,6 @@
-// Package history lists past Claude Code conversations (.jsonl transcripts)
-// and opencode conversations (sqlite database), so they can be resumed.
+// Package history lists past Claude Code conversations (.jsonl transcripts),
+// opencode conversations and Antigravity CLI ones (sqlite databases), so they
+// can be resumed.
 package history
 
 import (
@@ -7,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +26,7 @@ import (
 const (
 	Claude   = "claude"
 	Opencode = "opencode"
+	Agy      = "agy" // Antigravity's CLI
 )
 
 // Entry is a conversation that can be resumed.
@@ -47,6 +50,8 @@ type Loader struct {
 	Accounts        map[string]string // accountUuid -> perfil
 	OpencodeDB      string            // empty = no opencode
 	OpencodeProfile string
+	AgyDir          string // ~/.gemini/antigravity-cli; empty = no Antigravity
+	AgyProfile      string
 	SQLite          string // sqlite3 binary (default: from PATH)
 
 	mu sync.Mutex
@@ -119,6 +124,7 @@ func (l *Loader) Load() []Entry {
 		}
 	}
 	out = append(out, l.opencode()...)
+	out = append(out, l.agy()...)
 
 	kept := out[:0]
 	for _, e := range out {
@@ -291,12 +297,9 @@ func (l *Loader) opencode() []Entry {
 	if _, err := os.Stat(l.OpencodeDB); err != nil {
 		return nil
 	}
-	bin := l.SQLite
+	bin := l.sqlite()
 	if bin == "" {
-		var err error
-		if bin, err = exec.LookPath("sqlite3"); err != nil {
-			return nil
-		}
+		return nil
 	}
 	q := `select id, directory, title, time_updated from session_v2 where parent_id is null and time_archived is null
 union all select id, directory, title, time_updated from session where parent_id is null and time_archived is null
@@ -308,6 +311,90 @@ union all select id, directory, title, time_updated from session where parent_id
 		return nil
 	}
 	return ParseOpencodeRows(string(out), l.OpencodeProfile)
+}
+
+func (l *Loader) sqlite() string {
+	if l.SQLite != "" {
+		return l.SQLite
+	}
+	bin, _ := exec.LookPath("sqlite3")
+	return bin
+}
+
+// agy reads the conversation index of Antigravity's CLI with the system
+// sqlite3 (one process, only when opened). The index also keeps deleted
+// conversations, so only the ones still saved (conversations/<id>.db) count;
+// subagent conversations (with a parent) are left out.
+func (l *Loader) agy() []Entry {
+	if l.AgyDir == "" || l.AgyProfile == "" {
+		return nil
+	}
+	db := filepath.Join(l.AgyDir, "conversation_summaries.db")
+	bin := l.sqlite()
+	if bin == "" || !isFile(db) {
+		return nil
+	}
+	q := `select conversation_id, workspace_uris, replace(replace(title, char(10), ' '), char(13), ' '),
+  replace(replace(preview, char(10), ' '), char(13), ' '), last_modified_time
+from conversation_summaries where parent_conversation_id = '' and killed = 0;`
+	// The database is in WAL mode: with agy closed its shared-memory file is
+	// gone and a read-only open fails. The file is settled then, so it is
+	// read as immutable.
+	var out []byte
+	var err error
+	for _, uri := range []string{"file:" + db + "?mode=ro", "file:" + db + "?immutable=1"} {
+		cmd := exec.Command(bin, "-readonly", "-separator", "\x1f", "-newline", "\x1e", uri, q)
+		cmd.Stderr = io.Discard
+		if out, err = cmd.Output(); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return nil
+	}
+	var es []Entry
+	for _, e := range ParseAgyRows(string(out), l.AgyProfile) {
+		if isFile(filepath.Join(l.AgyDir, "conversations", e.ID+".db")) {
+			es = append(es, e)
+		}
+	}
+	return es
+}
+
+// ParseAgyRows interprets sqlite3 output from Antigravity's index (fields
+// separated by 0x1f, rows by 0x1e): id, workspace URIs (JSON), title,
+// preview (the first message, used when there is no title) and time.
+func ParseAgyRows(out, profile string) []Entry {
+	var es []Entry
+	for _, row := range strings.Split(out, "\x1e") {
+		f := strings.Split(strings.TrimLeft(row, "\n"), "\x1f")
+		if len(f) != 5 || !SafeID(f[0]) {
+			continue
+		}
+		var uris []string
+		_ = json.Unmarshal([]byte(f[1]), &uris)
+		dir := ""
+		if len(uris) > 0 {
+			if u, err := url.Parse(uris[0]); err == nil && u.Scheme == "file" {
+				dir = u.Path
+			}
+		}
+		title := strings.TrimSpace(f[2])
+		if title == "" {
+			title = strings.TrimSpace(f[3])
+		}
+		if r := []rune(title); len(r) > 120 {
+			title = string(r[:120])
+		}
+		t, _ := time.Parse("2006-01-02 15:04:05.999999999-07:00", f[4])
+		es = append(es, Entry{Tool: Agy, ID: f[0], Dir: dir, Title: title, Updated: t, Profile: profile})
+	}
+	return es
+}
+
+func isFile(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 // ParseOpencodeRows interprets sqlite3 output (fields separated by 0x1f).

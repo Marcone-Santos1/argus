@@ -131,7 +131,7 @@ internal/
   bench/            argus bench
   config/           config.toml and per-folder preferences
   gitinfo/          branch, changed files and unpushed commits
-  history/          past conversations (Claude transcripts, opencode database)
+  history/          past conversations (Claude transcripts, opencode and Antigravity databases)
   i18n/             on-screen text in English and Portuguese
   install/          hook, plugin, themes and tmux config (assets/)
   notify/           desktop notifications
