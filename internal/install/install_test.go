@@ -397,6 +397,15 @@ func TestStatusLine(t *testing.T) {
 	if !removed || strings.Contains(string(out), "statusLine") {
 		t.Fatalf("remove: %s", out)
 	}
+	// agy: stacked under its own line, which keeps showing.
+	agy, added, err := AddAgyStatusLine([]byte(`{"model":"Gemini 4 Neon (Medium)"}`), cmd)
+	if err != nil || !added || gjson.GetBytes(agy, "statusLine.command").String() != cmd ||
+		!gjson.GetBytes(agy, "statusLine.stack_with_default").Bool() || gjson.GetBytes(agy, "model").String() == "" {
+		t.Fatalf("agy status line: %s %v", agy, err)
+	}
+	if back, removed := RemoveStatusLine(agy, cmd); !removed || gjson.GetBytes(back, "statusLine").Exists() {
+		t.Fatalf("agy removal: %s", back)
+	}
 	s := StatusLineScript("/st", "/bin/dash")
 	if !strings.Contains(s, "/st/_usage/$ARGUS_ID") || !strings.HasPrefix(s, "#!/bin/dash") {
 		t.Fatal(s)

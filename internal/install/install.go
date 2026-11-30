@@ -254,6 +254,17 @@ func StatusLineScript(stateDir, shell string) string {
 // AddStatusLine makes Claude Code run the Argus status line, unless the
 // file already has a status line of its own (that one is kept).
 func AddStatusLine(data []byte, command string) ([]byte, bool, error) {
+	return addStatusLine(data, fmt.Sprintf(`{"type":"command","command":%q}`, command))
+}
+
+// AddAgyStatusLine does the same for Antigravity's CLI, which passes its
+// quota to the status line. The Argus line prints nothing, so it is stacked
+// under agy's own line, which stays as it was.
+func AddAgyStatusLine(data []byte, command string) ([]byte, bool, error) {
+	return addStatusLine(data, fmt.Sprintf(`{"type":"command","command":%q,"stack_with_default":true}`, command))
+}
+
+func addStatusLine(data []byte, entry string) ([]byte, bool, error) {
 	if len(strings.TrimSpace(string(data))) == 0 {
 		data = []byte("{}")
 	}
@@ -263,7 +274,7 @@ func AddStatusLine(data []byte, command string) ([]byte, bool, error) {
 	if gjson.GetBytes(data, "statusLine").Exists() {
 		return data, false, nil
 	}
-	js, err := sjson.SetRawBytes(data, "statusLine", []byte(fmt.Sprintf(`{"type":"command","command":%q}`, command)))
+	js, err := sjson.SetRawBytes(data, "statusLine", []byte(entry))
 	return js, err == nil, err
 }
 
@@ -351,8 +362,12 @@ func Install(p paths.Paths, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "hooks %-11s %s %s\n", t.Tool+":", t.File, msg)
-		if t.Tool == "claude" {
-			fmt.Fprintf(out, "statusLine:        %s %s\n", t.File, addStatusLineFile(t.File, p.StatusLine()))
+		switch t.Tool {
+		case "claude":
+			fmt.Fprintf(out, "statusLine:        %s %s\n", t.File, addStatusLineFile(t.File, p.StatusLine(), AddStatusLine))
+		case "agy":
+			f := p.AgySettings()
+			fmt.Fprintf(out, "statusLine:        %s %s\n", f, addStatusLineFile(f, p.StatusLine(), AddAgyStatusLine))
 		}
 	}
 	// Each Claude account reads themes from its own folder (accounts that
@@ -437,11 +452,18 @@ func Uninstall(p paths.Paths, out io.Writer) error {
 			}
 		}
 		fmt.Fprintf(out, "hooks %-11s %s (-%d)\n", t.Tool+":", t.File, n)
-		if t.Tool == "claude" {
-			if cur, err := os.ReadFile(t.File); err == nil {
+		sl := ""
+		switch t.Tool {
+		case "claude":
+			sl = t.File
+		case "agy":
+			sl = p.AgySettings()
+		}
+		if sl != "" {
+			if cur, err := os.ReadFile(sl); err == nil {
 				if js, ok := RemoveStatusLine(cur, p.StatusLine()); ok {
-					_ = writeWithBackup(t.File, cur, js)
-					fmt.Fprintln(out, i18n.T("install.removed"), "statusLine", t.File)
+					_ = writeWithBackup(sl, cur, js)
+					fmt.Fprintln(out, i18n.T("install.removed"), "statusLine", sl)
 				}
 			}
 		}
@@ -537,12 +559,12 @@ func RemoveHooks(data []byte, hook string, events []Event) ([]byte, int, error) 
 	return []byte(js), removed, nil
 }
 
-func addStatusLineFile(file, command string) string {
+func addStatusLineFile(file, command string, add func([]byte, string) ([]byte, bool, error)) string {
 	data, err := os.ReadFile(file)
 	if err != nil && !os.IsNotExist(err) {
 		return err.Error()
 	}
-	js, added, err := AddStatusLine(data, command)
+	js, added, err := add(data, command)
 	switch {
 	case err != nil:
 		return i18n.T("install.badJSON", file)

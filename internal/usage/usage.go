@@ -50,6 +50,19 @@ func Parse(data []byte, at time.Time) (Info, bool) {
 	in := Info{Session: js.Get("session_id").String(), Context: -1, At: at}
 	in.FiveHour = limit(js.Get("rate_limits.five_hour"))
 	in.SevenDay = limit(js.Get("rate_limits.seven_day"))
+	if q := js.Get("quota"); q.IsObject() {
+		// Antigravity's CLI: a 5-hour and a weekly window per model family,
+		// Gemini's and the third-party models' ("3p").
+		fam := "3p"
+		if strings.HasPrefix(strings.ToLower(js.Get("model.display_name").String()), "gemini") {
+			fam = "gemini"
+		}
+		in.FiveHour = quota(q.Get(fam + "-5h"))
+		in.SevenDay = quota(q.Get(fam + "-weekly"))
+		if in.Session == "" {
+			in.Session = js.Get("conversation_id").String()
+		}
+	}
 	in.Model = ShortModel(js.Get("model.display_name").String())
 	if c := js.Get("context_window.used_percentage"); c.Exists() {
 		in.Context = c.Float()
@@ -79,6 +92,20 @@ func limit(v gjson.Result) *Limit {
 		} else if n, err := strconv.ParseInt(r.String(), 10, 64); err == nil {
 			l.Resets = time.Unix(n, 0)
 		}
+	}
+	return l
+}
+
+// quota reads one of Antigravity's windows: the fraction left and when it
+// resets (an unused window reports the Unix epoch, taken as unknown).
+func quota(v gjson.Result) *Limit {
+	left := v.Get("remaining_fraction")
+	if !left.Exists() {
+		return nil
+	}
+	l := &Limit{Percent: min(max((1-left.Float())*100, 0), 100)}
+	if t, err := time.Parse(time.RFC3339, v.Get("reset_time").String()); err == nil && t.Unix() > 0 {
+		l.Resets = t
 	}
 	return l
 }

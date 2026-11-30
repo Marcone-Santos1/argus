@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,6 +28,34 @@ func TestParse(t *testing.T) {
 	}
 	if !(&Limit{Percent: 1, Resets: time.Now().Add(-time.Minute)}).Expired(time.Now()) {
 		t.Fatal("a window that reset is expired")
+	}
+}
+
+func TestParseAntigravity(t *testing.T) {
+	// What agy passes to its status line (trimmed): quota per model family.
+	js := `{"conversation_id":"99449ef5-9e0e","model":{"display_name":"Gemini 4 Neon (Medium)"},
+"context_window":{"used_percentage":12},
+"quota":{"3p-5h":{"remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"},
+"3p-weekly":{"remaining_fraction":0.5,"reset_time":"2026-12-07T13:35:55Z"},
+"gemini-5h":{"remaining_fraction":0.75,"reset_time":"2026-11-30T18:35:55Z"},
+"gemini-weekly":{"remaining_fraction":0.9745635,"reset_time":"2026-12-07T13:35:55Z"}}}`
+	in, ok := Parse([]byte(js), time.Now())
+	if !ok || in.Session != "99449ef5-9e0e" || in.Context != 12 || in.Model != "gemini-4-neon" {
+		t.Fatalf("parse: %+v", in)
+	}
+	if in.FiveHour == nil || in.FiveHour.Percent != 25 || in.FiveHour.Resets.Hour() != 18 {
+		t.Fatalf("Gemini's 5h window, used = 1 - remaining: %+v", in.FiveHour)
+	}
+	if in.SevenDay == nil || in.SevenDay.Percent < 2.5 || in.SevenDay.Percent > 2.6 {
+		t.Fatalf("Gemini's weekly window: %+v", in.SevenDay)
+	}
+	other := strings.Replace(js, "Gemini 4 Neon (Medium)", "Claude Opus 5.5 (Thinking)", 1)
+	in, _ = Parse([]byte(other), time.Now())
+	if in.FiveHour == nil || in.FiveHour.Percent != 0 || !in.FiveHour.Resets.IsZero() {
+		t.Fatalf("a third-party model reads the 3p window; an unused one has no reset: %+v", in.FiveHour)
+	}
+	if in.SevenDay == nil || in.SevenDay.Percent != 50 {
+		t.Fatalf("3p weekly: %+v", in.SevenDay)
 	}
 }
 
