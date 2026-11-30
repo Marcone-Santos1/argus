@@ -2,7 +2,7 @@
 
 **English** · [Português](README.pt-BR.md)
 
-**A terminal panel for people who run many coding agent sessions at once.** Every session is the real [Claude Code](https://claude.com/claude-code), [opencode](https://opencode.ai), [Gemini CLI](https://github.com/google-gemini/gemini-cli) or Codex, in tmux. Argus sits on the left and tells you which one needs you, how much of each account's limit is left, and brings back the right session in a keystroke.
+**A terminal panel for people who run many coding agent sessions at once.** Every session is the real [Claude Code](https://claude.com/claude-code), [opencode](https://opencode.ai), [Antigravity CLI](https://antigravity.google) (`agy`), [Gemini CLI](https://github.com/google-gemini/gemini-cli) or Codex, in tmux. Argus sits on the left and tells you which one needs you, how much of each account's limit is left, and brings back the right session in a keystroke.
 
 ![Argus: sessions on the left, the selected one on the right](docs/demo.gif)
 
@@ -18,7 +18,7 @@ With a dozen sessions across projects and accounts, the hard part stops being th
 - Tabs on top for the open sessions; click to switch.
 
 **Keep every account in view**
-- Several profiles: two Claude accounts (`CLAUDE_CONFIG_DIR`), opencode, Gemini, Codex. Each session is colored by its account.
+- Several profiles: two Claude accounts (`CLAUDE_CONFIG_DIR`), opencode, Antigravity, Gemini, Codex. Each session is colored by its account.
 - The footer shows each Claude account's 5-hour and 7-day usage, with a mark for how much of the window has passed and a warning when your pace runs out before the reset.
 - `a` moves a session to another account and keeps the conversation.
 
@@ -46,7 +46,7 @@ macOS or Linux, tmux 3.4+ (`brew install tmux` / `apt install tmux`), git (for w
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Marcone-Santos1/argus/main/install.sh | sh
-argus install   # hooks for Claude Code, Codex and Gemini, the opencode plugin, tmux config, themes
+argus install   # hooks for Claude Code, Codex, Antigravity and Gemini, the opencode plugin, tmux config, themes
 argus           # open the panel
 ```
 
@@ -119,7 +119,7 @@ Each session row shows its profile's tag. Set `display = "Claude work"` on a pro
 
 ## How it works
 
-A dedicated tmux server (`tmux -L argus`) holds the sessions. The panel sits on the left and swaps the session on the right with `swap-pane`. Status comes from files in `~/.local/state/argus/`, written by the Claude Code, Codex and Gemini hook (plain shell, one process per event) and by the opencode plugin. The panel watches those files with kqueue/inotify, so nothing polls.
+A dedicated tmux server (`tmux -L argus`) holds the sessions. The panel sits on the left and swaps the session on the right with `swap-pane`. Status comes from files in `~/.local/state/argus/`, written by the Claude Code, Codex, Antigravity and Gemini hook (plain shell, one process per event) and by the opencode plugin. The panel watches those files with kqueue/inotify, so nothing polls.
 
 The full specification, with rules, performance targets and decisions, is in [`docs/especificacao.html`](docs/especificacao.html) (Portuguese).
 

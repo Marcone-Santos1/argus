@@ -134,7 +134,64 @@ var (
 		{"SessionStart", "start", ""}, {"BeforeAgent", "prompt", ""}, {"Notification", "notify", ""},
 		{"AfterTool", "tool", ""}, {"AfterAgent", "stop", ""}, {"SessionEnd", "end", ""},
 	}
+	// Antigravity's CLI (agy) has no permission, notification or end event:
+	// its sessions show working and done, never waiting. PreInvocation runs
+	// before every model call, so it marks the turn as working.
+	AgyEvents = []Event{
+		{"SessionStart", "start", ""}, {"PreInvocation", "prompt", ""}, {"PostToolUse", "tool", ""},
+		{"Stop", "stop", ""},
+	}
 )
+
+// AgyHookName is the entry Argus owns in Antigravity's hooks.json, a file
+// that maps hook names to their events.
+const AgyHookName = "argus"
+
+// agyHook is that entry: tool events group their handlers under a matcher,
+// the others list them directly.
+func agyHook(hook string) string {
+	var b strings.Builder
+	b.WriteString("{")
+	for i, e := range AgyEvents {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		h := fmt.Sprintf(`{"type":"command","command":%q}`, hook+" "+e.Arg)
+		if strings.HasSuffix(e.Name, "ToolUse") {
+			h = fmt.Sprintf(`{"matcher":"","hooks":[%s]}`, h)
+		}
+		fmt.Fprintf(&b, "%q:[%s]", e.Name, h)
+	}
+	b.WriteString("}")
+	return b.String()
+}
+
+// AddAgyHook writes the Argus entry into Antigravity's hooks.json, leaving
+// the other named hooks alone. It reports false when the entry was already
+// there as is.
+func AddAgyHook(data []byte, hook string) ([]byte, bool, error) {
+	if len(strings.TrimSpace(string(data))) == 0 {
+		data = []byte("{}")
+	}
+	if !gjson.ValidBytes(data) {
+		return nil, false, fmt.Errorf("invalid JSON")
+	}
+	want := agyHook(hook)
+	if gjson.GetBytes(data, AgyHookName+"|@ugly").Raw == want {
+		return data, false, nil
+	}
+	js, err := sjson.SetRawBytes(data, AgyHookName, []byte(want))
+	return js, err == nil, err
+}
+
+// RemoveAgyHook removes the Argus entry from Antigravity's hooks.json.
+func RemoveAgyHook(data []byte) ([]byte, bool) {
+	if !gjson.GetBytes(data, AgyHookName).Exists() {
+		return data, false
+	}
+	js, err := sjson.DeleteBytes(data, AgyHookName)
+	return js, err == nil
+}
 
 // Target is a settings file that receives the hook.
 type Target struct {
@@ -166,6 +223,9 @@ func Targets(cfg *config.Config, p paths.Paths) []Target {
 	}
 	if len(cfg.ProfilesFor("gemini")) > 0 {
 		add(Target{"gemini", p.GeminiSettings(), GeminiEvents, false})
+	}
+	if len(cfg.ProfilesFor("agy")) > 0 {
+		add(Target{"agy", p.AgyHooks(), AgyEvents, false})
 	}
 	return ts
 }
@@ -361,8 +421,14 @@ func Uninstall(p paths.Paths, out io.Writer) error {
 		if err != nil {
 			continue
 		}
-		js, n, err := RemoveHooks(data, p.Hook(), t.Events)
-		if err != nil {
+		var js []byte
+		var n int
+		if t.Tool == "agy" {
+			var removed bool
+			if js, removed = RemoveAgyHook(data); removed {
+				n = len(t.Events)
+			}
+		} else if js, n, err = RemoveHooks(data, p.Hook(), t.Events); err != nil {
 			return err
 		}
 		if n > 0 {
@@ -496,7 +562,16 @@ func addHooksFile(t Target, hook string) (string, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
-	js, added, err := AddHooks(data, hook, t.Events, t.Matcher)
+	var js []byte
+	var added int
+	if t.Tool == "agy" {
+		var changed bool
+		if js, changed, err = AddAgyHook(data, hook); changed {
+			added = len(t.Events)
+		}
+	} else {
+		js, added, err = AddHooks(data, hook, t.Events, t.Matcher)
+	}
 	if err != nil {
 		return "", fmt.Errorf("%s", i18n.T("install.badJSON", t.File))
 	}

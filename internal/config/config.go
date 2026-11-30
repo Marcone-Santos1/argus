@@ -66,6 +66,8 @@ func (p Profile) Tag() string {
 		return "oc"
 	case "gemini":
 		return "gem"
+	case "agy":
+		return "agy"
 	case "codex":
 		return "cdx"
 	}
@@ -182,6 +184,11 @@ command = "claude"
 name = "opencode"
 group = "PERSONAL"
 command = "opencode"
+
+# [[profile]]
+# name = "antigravity"
+# group = "PERSONAL"
+# command = "agy"
 
 # [[profile]]
 # name = "gemini"

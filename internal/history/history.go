@@ -329,7 +329,7 @@ func PromptArgs(tool, prompt string) []string {
 	switch tool {
 	case Opencode:
 		return []string{"--prompt", prompt}
-	case "gemini":
+	case "gemini", "agy":
 		return []string{"-i", prompt}
 	}
 	return []string{prompt}

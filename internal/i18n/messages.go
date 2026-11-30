@@ -233,7 +233,7 @@ var messages = map[string][2]string{
 	"tmux.placeholder": {"  No session open here. Pick one in the list or press n.", "  Nenhuma sessão aberta aqui. Escolha uma na lista ou aperte n."},
 
 	// Command line.
-	"cli.usage": {`argus: a panel for many Claude Code, opencode and Gemini sessions
+	"cli.usage": {`argus: a panel for many Claude Code, opencode, Antigravity and Gemini sessions
 
 usage:
   argus              open the panel (starts the tmux server if needed)
@@ -241,7 +241,7 @@ usage:
   argus uninstall    remove everything install added
   argus bench [-s N] measure performance (N seconds per CPU measurement, default 60)
   argus version      print the version
-`, `argus: painel para várias sessões de Claude Code, opencode e Gemini
+`, `argus: painel para várias sessões de Claude Code, opencode, Antigravity e Gemini
 
 uso:
   argus              abre o painel (cria o servidor tmux se preciso)

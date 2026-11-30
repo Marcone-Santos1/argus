@@ -369,7 +369,7 @@ func (p *Panel) appItems(sessions, past []item) []item {
 }
 
 // agentGlyph is the agent's mark: Claude's orange asterisk, opencode's
-// diamond, Gemini's star.
+// diamond, Gemini's star, Antigravity's triangle.
 func (p *Panel) agentGlyph(profile string) span {
 	pr, _ := p.profileOf(profile)
 	switch pr.Label() {
@@ -377,6 +377,8 @@ func (p *Panel) agentGlyph(profile string) span {
 		return sp("◆", aOC)
 	case "gemini":
 		return sp("✦", aBlue)
+	case "agy":
+		return sp("▲", aBlue)
 	case "codex":
 		return sp("◇", aSoft)
 	}

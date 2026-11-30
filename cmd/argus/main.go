@@ -1,5 +1,5 @@
 // Command argus is a terminal panel for running many coding-agent sessions
-// (Claude Code, opencode, Gemini CLI, Codex) side by side, on its own tmux server.
+// (Claude Code, opencode, Antigravity, Gemini CLI, Codex) side by side, on its own tmux server.
 package main
 
 import (

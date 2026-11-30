@@ -82,6 +82,9 @@ func (p Paths) CodexHooks() string {
 // GeminiSettings is the Gemini CLI user settings file.
 func (p Paths) GeminiSettings() string { return filepath.Join(p.Home, ".gemini", "settings.json") }
 
+// AgyHooks is Antigravity's global hook file, read by its CLI (agy).
+func (p Paths) AgyHooks() string { return filepath.Join(p.Home, ".gemini", "config", "hooks.json") }
+
 // Expand replaces a leading "~" with the home directory.
 func (p Paths) Expand(s string) string {
 	if s == "~" {

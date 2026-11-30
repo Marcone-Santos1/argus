@@ -19,6 +19,9 @@ case "$1" in
     IFS= read -r line
     s=${line#*'"session_id":"'}
     [ "$s" = "$line" ] && s=${line#*'"session_id": "'}
+    # Antigravity (agy) names it conversationId.
+    [ "$s" = "$line" ] && s=${line#*'"conversationId":"'}
+    [ "$s" = "$line" ] && s=${line#*'"conversationId": "'}
     s=${s%%'"'*}
     case "$s" in '' | *[!A-Za-z0-9_-]*) ;; *) sid=$s ;; esac
     sub=0 held=

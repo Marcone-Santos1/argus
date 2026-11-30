@@ -96,6 +96,51 @@ func TestAddHooksEdgeCases(t *testing.T) {
 	}
 }
 
+func TestAgyHook(t *testing.T) {
+	// Antigravity's hooks.json maps hook names to events; another tool's entry stays.
+	orig := []byte(`{
+  "ai-memory": {
+    "Stop": [{"type": "command", "command": "ai-memory hook --event stop"}]
+  }
+}`)
+	out, changed, err := AddAgyHook(orig, hook)
+	if err != nil || !changed {
+		t.Fatalf("add: %v %v", changed, err)
+	}
+	m := decode(t, out)
+	if _, ok := m["ai-memory"]; !ok {
+		t.Fatalf("the other named hook is kept: %s", out)
+	}
+	a := m[AgyHookName].(map[string]any)
+	if len(a) != len(AgyEvents) {
+		t.Fatalf("one entry per event: %s", out)
+	}
+	flat := a["SessionStart"].([]any)[0].(map[string]any)
+	if flat["command"] != hook+" start" || flat["type"] != "command" {
+		t.Errorf("SessionStart lists the handler directly: %v", flat)
+	}
+	grouped := a["PostToolUse"].([]any)[0].(map[string]any)
+	if grouped["matcher"] != "" || grouped["hooks"].([]any)[0].(map[string]any)["command"] != hook+" tool" {
+		t.Errorf("PostToolUse groups the handler under a matcher: %v", grouped)
+	}
+	if again, changed, _ := AddAgyHook(out, hook); changed || string(again) != string(out) {
+		t.Error("a second install changes nothing")
+	}
+	back, removed := RemoveAgyHook(out)
+	if !removed {
+		t.Fatal("remove")
+	}
+	if m := decode(t, back); len(m) != 1 || m["ai-memory"] == nil {
+		t.Fatalf("only the other hook remains: %s", back)
+	}
+	if _, _, err := AddAgyHook([]byte(`{"x": [`), hook); err == nil {
+		t.Fatal("invalid JSON must not be rewritten")
+	}
+	if empty, changed, err := AddAgyHook(nil, hook); err != nil || !changed || decode(t, empty)[AgyHookName] == nil {
+		t.Fatalf("a missing file gets the entry: %s %v", empty, err)
+	}
+}
+
 func TestTargets(t *testing.T) {
 	home := t.TempDir()
 	p := paths.For(home, "")
@@ -110,6 +155,9 @@ env = { CLAUDE_CONFIG_DIR = "~/.claude-work" }
 [[profile]]
 name = "g"
 command = "gemini"
+[[profile]]
+name = "ag"
+command = "agy"
 `, home)
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +171,7 @@ command = "gemini"
 		"claude " + filepath.Join(home, ".claude", "settings.json"),
 		"claude " + filepath.Join(home, ".claude-work", "settings.json"),
 		"gemini " + filepath.Join(home, ".gemini", "settings.json"),
+		"agy " + filepath.Join(home, ".gemini", "config", "hooks.json"),
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("targets:\n%s", strings.Join(got, "\n"))
@@ -260,6 +309,13 @@ func TestHookScript(t *testing.T) {
 	}
 	if _, sid := runIn("abc123", "start", `{"session_id":"bad;id"}`); sid != "new-id" {
 		t.Fatalf("an unsafe id is ignored and the old one kept: %q", sid)
+	}
+	agy := `{"artifactDirectoryPath":"/b","conversationId":"b3dad9fd-020d-4850","cwd":"/p","hookEventName":"SessionStart"}`
+	if _, sid := runIn("abc123", "start", agy+"\n"); sid != "b3dad9fd-020d-4850" {
+		t.Fatalf("Antigravity's conversationId is the id: %q", sid)
+	}
+	if _, sid := runIn("abc123", "start", `{"session_id":"new-id"}`); sid != "new-id" {
+		t.Fatalf("back to a Claude id: %q", sid)
 	}
 
 	steps := []struct{ arg, want string }{

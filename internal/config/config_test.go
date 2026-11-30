@@ -81,6 +81,7 @@ func TestLabelAndTag(t *testing.T) {
 		{Profile{Name: "c", Command: "claude", Group: "WORK"}, "claude", "wor"},
 		{Profile{Name: "d", Command: "", Group: "UI"}, "d", "ui"},
 		{Profile{Name: "e", Command: "gemini", Group: "X"}, "gemini", "gem"},
+		{Profile{Name: "g", Command: "agy", Group: "X"}, "agy", "agy"},
 		{Profile{Name: "f", Command: "claude", Group: "EMPRESA", TagText: "job"}, "claude", "job"},
 	}
 	for _, tc := range cases {
