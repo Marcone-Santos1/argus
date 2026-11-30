@@ -112,16 +112,24 @@ func TestAgyHook(t *testing.T) {
 		t.Fatalf("the other named hook is kept: %s", out)
 	}
 	a := m[AgyHookName].(map[string]any)
-	if len(a) != len(AgyEvents) {
-		t.Fatalf("one entry per event: %s", out)
+	if len(a) != 4 {
+		t.Fatalf("one key per event name: %s", out)
 	}
 	flat := a["SessionStart"].([]any)[0].(map[string]any)
 	if flat["command"] != hook+" start" || flat["type"] != "command" {
 		t.Errorf("SessionStart lists the handler directly: %v", flat)
 	}
-	grouped := a["PostToolUse"].([]any)[0].(map[string]any)
+	tools := a["PostToolUse"].([]any)
+	grouped := tools[0].(map[string]any)
 	if grouped["matcher"] != "" || grouped["hooks"].([]any)[0].(map[string]any)["command"] != hook+" tool" {
 		t.Errorf("PostToolUse groups the handler under a matcher: %v", grouped)
+	}
+	if len(tools) != 2 {
+		t.Fatalf("the image hook shares PostToolUse: %v", tools)
+	}
+	img := tools[1].(map[string]any)
+	if img["matcher"] != "generate_image" || img["hooks"].([]any)[0].(map[string]any)["command"] != hook+" image" {
+		t.Errorf("the image hook runs only for generate_image: %v", img)
 	}
 	if again, changed, _ := AddAgyHook(out, hook); changed || string(again) != string(out) {
 		t.Error("a second install changes nothing")
@@ -318,6 +326,29 @@ func TestHookScript(t *testing.T) {
 		t.Fatalf("back to a Claude id: %q", sid)
 	}
 
+	// Antigravity's image tool: a quota error notes the wait, another error
+	// does not, an image made clears it; the session's state stays.
+	quota := func() string { b, _ := os.ReadFile(filepath.Join(state, "_imgquota")); return string(b) }
+	before, _ := runIn("abc123", "prompt", "")
+	okImg := `{"conversationId":"c1","error":"","hookEventName":"PostToolUse","lastUserInput":"no quota talk","toolCall":{"name":"generate_image"}}`
+	if st, _ := runIn("abc123", "image", okImg+"\n"); st != before || quota() != "" {
+		t.Fatalf("an image made with nothing noted: state %q, file %q", st, quota())
+	}
+	fail := `{"conversationId":"c1","error":"image generation quota exceeded, try again later: transport error (ResourceExhausted, HTTP 429): You have exhausted your capacity on this model. Your quota will reset after 3h58m48s.: RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model. Your quota will reset after 3h58m48s.","hookEventName":"PostToolUse","toolCall":{"name":"generate_image"}}`
+	if runIn("abc123", "image", fail+"\n"); quota() != "out\n3h58m48s\n" {
+		t.Fatalf("quota error: %q", quota())
+	}
+	other := `{"error":"failed to read image file \"/x.png\": no such file","lastUserInput":"why is my quota out?","toolCall":{"name":"generate_image"}}`
+	if runIn("abc123", "image", other+"\n"); quota() != "out\n3h58m48s\n" {
+		t.Fatalf("another error (quota only in the prompt) changes nothing: %q", quota())
+	}
+	if runIn("abc123", "image", okImg+"\n"); quota() != "ok\n" {
+		t.Fatalf("an image made clears it: %q", quota())
+	}
+	if st, _ := runIn("abc123", "image", `{"error": "RESOURCE_EXHAUSTED", "x": 1}`+"\n"); st != before || quota() != "out\n\n" {
+		t.Fatalf("spaced JSON, no reset time: state %q, file %q", st, quota())
+	}
+
 	steps := []struct{ arg, want string }{
 		{"start", "idle"},
 		{"notify", "idle"}, // a notification while not working changes nothing
@@ -372,7 +403,7 @@ func TestHookScript(t *testing.T) {
 	if got := run("../x", "prompt"); got != "" {
 		t.Fatalf("an invalid id cannot write outside the folder: %q", got)
 	}
-	if entries, _ := os.ReadDir(state); len(entries) != 2 { // the session's file and _edit
+	if entries, _ := os.ReadDir(state); len(entries) != 3 { // the session's file, _edit and _imgquota
 		t.Fatalf("only the session's file: %v", entries)
 	}
 }

@@ -53,6 +53,33 @@ case "$1" in
     case "$line" in *'"idle_prompt"'*) new=done ;; *) new=waiting ;; esac
     ;;
   tool)   [ "$cur" = waiting ] || exit 0; new=working ;;
+  # Antigravity's image generator (agy runs this only for generate_image):
+  # a quota error notes "out" and the wait it names ("3h58m48s"); the next
+  # image made clears it. The file's time is the error's time.
+  image)
+    q="__STATE_DIR__/_imgquota"
+    IFS= read -r line
+    e=${line#*'"error":"'}
+    [ "$e" = "$line" ] && e=${line#*'"error": "'}
+    [ "$e" = "$line" ] && exit 0
+    e=${e%%'","'*}
+    e=${e%%'", "'*}
+    e=${e%%'"}'*}
+    case "$e" in
+      '')
+        st=
+        [ -r "$q" ] && read -r st < "$q"
+        [ "$st" = out ] && printf 'ok\n' > "$q" 2>/dev/null
+        ;;
+      *[Qq]uota* | *RESOURCE_EXHAUSTED* | *'exhausted your capacity'*)
+        r=${e#*'reset after '}
+        [ "$r" = "$e" ] && r=
+        r=${r%%[!0-9hms]*}
+        printf 'out\n%s\n' "$r" > "$q" 2>/dev/null
+        ;;
+    esac
+    exit 0
+    ;;
   # A file changed: tell the panel (its code column follows the agent).
   edit)   printf '%s\n' "$ARGUS_ID" >> "__STATE_DIR__/_edit" 2>/dev/null; exit 0 ;; # appended: edits close together are all seen
   stop)

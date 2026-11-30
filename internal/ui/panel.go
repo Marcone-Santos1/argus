@@ -111,15 +111,17 @@ type Panel struct {
 	captureC     chan string       // waiting sessions whose screen should be read
 	answering    string            // session being answered (key y)
 
-	asyncC       chan func()           // results of background work, applied on the main loop
-	git          map[string]gitState   // per folder
-	reply        map[string]string     // per session: start of Claude's last reply
-	usage        map[string]usage.Info // per session: the status line's last report
-	extrasSeen   map[string]bool       // sessions whose git/reply were read once
-	seenAt       map[string]time.Time  // last time each session was on the right (hibernation)
-	bgAgents     map[string]int        // background agents still running after the turn ended
-	handoffs     map[string]string     // sessions writing a handoff (C): id → its file
-	compacted    map[string]time.Time  // when each session was last sent /compact
+	asyncC       chan func()            // results of background work, applied on the main loop
+	git          map[string]gitState    // per folder
+	reply        map[string]string      // per session: start of Claude's last reply
+	usage        map[string]usage.Info  // per session: the status line's last report
+	meters       map[string]usage.Meter // spending counts other tools keep (_meter.*), by file name
+	imgQuota     usage.ImageQuota       // Antigravity's image quota, as its hook last saw it
+	extrasSeen   map[string]bool        // sessions whose git/reply were read once
+	seenAt       map[string]time.Time   // last time each session was on the right (hibernation)
+	bgAgents     map[string]int         // background agents still running after the turn ended
+	handoffs     map[string]string      // sessions writing a handoff (C): id → its file
+	compacted    map[string]time.Time   // when each session was last sent /compact
 	bgTick       int
 	transcripts  map[string]string  // conversation id -> transcript path
 	shells       map[string]int     // per session: commands still running in the background
@@ -234,7 +236,7 @@ func New(d Deps) *Panel {
 		d: d, prefs: config.LoadPrefs(d.Paths.Prefs()), hist: h,
 		recentC: make(chan []history.Entry, 1), metrics: map[string]float64{},
 		asyncC: make(chan func(), 16), git: map[string]gitState{}, reply: map[string]string{},
-		usage: map[string]usage.Info{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, shells: map[string]int{}, sized: map[string]string{},
+		usage: map[string]usage.Info{}, meters: map[string]usage.Meter{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, shells: map[string]int{}, sized: map[string]string{},
 		res: map[string]sessRes{}, cpuPrev: map[int]uint64{}, cpuSeries: map[string][]float64{},
 		screens: map[string][]string{},
 		prompts: map[string]prompt{}, expanded: map[string]bool{}, editors: map[string]string{}, lastEdit: map[string]string{}, codeOpen: map[string]bool{}, themeFiles: map[string]themeFile{}, titleOf: map[string]string{}, captureC: make(chan string, 8),
@@ -710,6 +712,10 @@ func (p *Panel) handleFS(ev fsnotify.Event) {
 		if data, err := os.ReadFile(ev.Name); err == nil && len(data) > 0 {
 			p.benchAck = string(data)
 		}
+	case name == "_imgquota":
+		p.imgQuota = usage.ReadImageQuota(ev.Name)
+	case strings.HasPrefix(name, "_meter."):
+		p.readMeter(ev.Name)
 	case strings.HasPrefix(name, "_") || strings.HasPrefix(name, "."):
 	default:
 		for i := range p.agents {

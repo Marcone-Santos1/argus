@@ -8,7 +8,10 @@ import (
 	"github.com/Marcone-Santos1/argus/internal/config"
 	"github.com/Marcone-Santos1/argus/internal/gitinfo"
 	"github.com/Marcone-Santos1/argus/internal/history"
+	"github.com/Marcone-Santos1/argus/internal/i18n"
+	"github.com/Marcone-Santos1/argus/internal/paths"
 	"github.com/Marcone-Santos1/argus/internal/status"
+	"github.com/Marcone-Santos1/argus/internal/tmux"
 	"github.com/Marcone-Santos1/argus/internal/usage"
 )
 
@@ -188,6 +191,51 @@ func TestPace(t *testing.T) {
 	p.usage["a1"] = usage.Info{FiveHour: &usage.Limit{Percent: 100, Resets: now.Add(30*time.Minute + 30*time.Second)}, At: now}
 	if foot := visible(strings.Join(p.statsLines(80), "")); !strings.Contains(foot, "100% ↻30m") {
 		t.Fatalf("full limit: %q", foot)
+	}
+}
+
+// Antigravity's extras join its account in the footer: the image MCP's
+// spending against its daily limit and the image quota once it ran out.
+func TestToolExtras(t *testing.T) {
+	home := t.TempDir()
+	cfg, err := config.Parse(`
+[[profile]]
+name = "antigravity"
+command = "agy"
+[[profile]]
+name = "agy2"
+command = "agy"
+`, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := New(Deps{Paths: paths.For(home, "x"), Config: cfg, Tmux: tmux.New("argus-ui-test-missing")})
+	now := time.Now()
+	p.agents = []agent{{ID: "a1", Profile: "antigravity"}, {ID: "a2", Profile: "agy2"}}
+	p.usage["a1"] = usage.Info{FiveHour: &usage.Limit{Percent: 20, Resets: now.Add(4 * time.Hour)}, At: now}
+	p.usage["a2"] = usage.Info{FiveHour: &usage.Limit{Percent: 30, Resets: now.Add(4 * time.Hour)}, At: now}
+	foot := func() string { return visible(strings.Join(p.statsLines(44), "\n")) }
+	if strings.Contains(foot(), "img") {
+		t.Fatalf("nothing spent, quota fine: no extra line: %q", foot())
+	}
+	p.meters["_meter.img"] = usage.Meter{Label: "img", Tool: "agy", Currency: "$", Day: now.Format("2006-01-02"),
+		SpentDay: 1.5, Month: now.Format("2006-01"), SpentMonth: 3.25, LimitDay: 2}
+	p.imgQuota = usage.ImageQuota{Out: true, At: now, Back: now.Add(3*time.Hour + 12*time.Minute + 30*time.Second)}
+	got := foot()
+	want := "$1.50 " + i18n.T("list.today") + " · " + i18n.T("list.month") + " 3.25"
+	if strings.Count(got, want) != 1 || strings.Count(got, i18n.T("list.imgQuota")+" ↻3h12") != 1 {
+		t.Fatalf("spend and quota once, under the first agy account: %q", got)
+	}
+	for _, l := range p.statsLines(44) {
+		if width(visible(l)) != 44 || strings.Contains(visible(l), "…") {
+			t.Fatalf("fits the panel uncut: %q", visible(l))
+		}
+	}
+	// Past its reset the quota warning goes; a meter from last month too.
+	p.imgQuota.Back = now.Add(-time.Minute)
+	p.meters["_meter.img"] = usage.Meter{Label: "img", Tool: "agy", Day: "2001-01-01", Month: "2001-01", SpentMonth: 9}
+	if got := foot(); strings.Contains(got, "↻3h") || strings.Contains(got, "img") {
+		t.Fatalf("stale extras are hidden: %q", got)
 	}
 }
 

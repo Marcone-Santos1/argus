@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -251,6 +252,22 @@ func (p *Panel) loadUsage() {
 	for _, e := range entries {
 		p.readUsage(filepath.Join(p.d.Paths.Usage(), e.Name()))
 	}
+	files, _ := filepath.Glob(p.d.Paths.Meters())
+	for _, f := range files {
+		p.readMeter(f)
+	}
+	p.imgQuota = usage.ReadImageQuota(p.d.Paths.ImageQuota())
+}
+
+// readMeter keeps a tool's spending count; a deleted file drops it, a
+// half-written one keeps the last good reading.
+func (p *Panel) readMeter(path string) {
+	name := filepath.Base(path)
+	if m, ok := usage.ReadMeter(path); ok {
+		p.meters[name] = m
+	} else if _, err := os.Stat(path); err != nil {
+		delete(p.meters, name)
+	}
 }
 
 // profileUsage is the newest report of any session of the profile.
@@ -281,6 +298,7 @@ func pctColor(pct float64) string {
 // window resets.
 func (p *Panel) usageGroups(now time.Time) [][][]span {
 	var out [][][]span
+	joined := map[string]bool{} // tools whose extra lines are placed (first account only)
 	for _, pr := range p.d.Config.Profiles {
 		in, ok := p.profileUsage(pr.Name)
 		if !ok {
@@ -321,12 +339,59 @@ func (p *Panel) usageGroups(now time.Time) [][][]span {
 		}
 		add("5h", in.FiveHour, 5*time.Hour, 6)
 		add("7d", in.SevenDay, 7*24*time.Hour, 6) // same size as 5h, so wrapped lines line up
+		if tool := pr.Label(); len(gs) > 0 && !joined[tool] {
+			joined[tool] = true
+			gs = append(gs, p.toolExtras(tool, now)...)
+		}
 		if len(gs) > 0 {
 			gs[0] = append([]span{sp(pr.Tag()+" ", p.accountColor(pr.Name))}, gs[0]...)
 			out = append(out, gs)
 		}
 	}
 	return out
+}
+
+// toolExtras are the footer lines that join a tool's account: the spending
+// counts other tools keep for it ("img ▰▱▱▱▱▱ US$0.15 today · month 0.31",
+// the bar against the daily limit) and, for agy, its image quota once spent
+// ("img quota ↻3h12", until it is whole again or an image is made).
+func (p *Panel) toolExtras(tool string, now time.Time) [][]span {
+	var gs [][]span
+	names := make([]string, 0, len(p.meters))
+	for n := range p.meters {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		m := p.meters[n]
+		day, month := m.Now(now)
+		if m.Tool != tool || month <= 0 {
+			continue
+		}
+		g := []span{sp(m.Label+" ", cFaint)}
+		color := ""
+		if m.LimitDay > 0 {
+			pct := min(day/m.LimitDay*100, 100)
+			color = pctColor(pct)
+			barColor := color
+			if barColor == "" {
+				barColor = cDone
+			}
+			on, off := cells(pct, 6)
+			g = append(g, sp(on, barColor), sp(off, cFaint), sp(" ", ""))
+		}
+		g = append(g, sp(fmt.Sprintf("%s%.2f", m.Currency, day), color), sp(" "+i18n.T("list.today"), cFaint),
+			sp(" · "+i18n.T("list.month")+" ", cFaint), sp(fmt.Sprintf("%.2f", month), ""))
+		gs = append(gs, g)
+	}
+	if tool == history.Agy && p.imgQuota.Active(now) {
+		left := "↻"
+		if !p.imgQuota.Back.IsZero() {
+			left += untilText(p.imgQuota.Back.Sub(now))
+		}
+		gs = append(gs, []span{sp(i18n.T("list.imgQuota")+" ", cFaint), sp(left, cEnded)})
+	}
+	return gs
 }
 
 const (

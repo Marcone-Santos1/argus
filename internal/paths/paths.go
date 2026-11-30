@@ -52,6 +52,14 @@ func (p Paths) Usage() string        { return filepath.Join(p.State, "_usage") }
 func (p Paths) Templates() string    { return filepath.Join(p.Conf, "templates.toml") }
 func (p Paths) TmuxEvent() string    { return filepath.Join(p.State, "_tmux") }
 
+// ImageQuota is where the hook notes Antigravity's image quota ("out" and the
+// wait until it is back, or "ok").
+func (p Paths) ImageQuota() string { return filepath.Join(p.State, "_imgquota") }
+
+// Meters are spending counts other tools keep for the footer: one
+// _meter.<name> JSON file each.
+func (p Paths) Meters() string { return filepath.Join(p.State, "_meter.*") }
+
 // Opencode is where the opencode plugin writes each conversation's status.
 func (p Paths) Opencode() string { return filepath.Join(p.State, "_opencode") }
 

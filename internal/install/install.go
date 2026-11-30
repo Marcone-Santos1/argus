@@ -136,10 +136,11 @@ var (
 	}
 	// Antigravity's CLI (agy) has no permission, notification or end event:
 	// its sessions show working and done, never waiting. PreInvocation runs
-	// before every model call, so it marks the turn as working.
+	// before every model call, so it marks the turn as working. Its image
+	// tool has a quota of its own, which the footer shows when it runs out.
 	AgyEvents = []Event{
 		{"SessionStart", "start", ""}, {"PreInvocation", "prompt", ""}, {"PostToolUse", "tool", ""},
-		{"Stop", "stop", ""},
+		{"Stop", "stop", ""}, {"PostToolUse", "image", "generate_image"},
 	}
 )
 
@@ -147,20 +148,29 @@ var (
 // that maps hook names to their events.
 const AgyHookName = "argus"
 
-// agyHook is that entry: tool events group their handlers under a matcher,
-// the others list them directly.
+// agyHook is that entry: tool events group their handlers under a matcher
+// (the tool's name, or "" for all), the others list them directly. Events
+// sharing a name share its list.
 func agyHook(hook string) string {
+	var names []string
+	lists := map[string][]string{}
+	for _, e := range AgyEvents {
+		h := fmt.Sprintf(`{"type":"command","command":%q}`, hook+" "+e.Arg)
+		if strings.HasSuffix(e.Name, "ToolUse") {
+			h = fmt.Sprintf(`{"matcher":%q,"hooks":[%s]}`, e.Tools, h)
+		}
+		if _, ok := lists[e.Name]; !ok {
+			names = append(names, e.Name)
+		}
+		lists[e.Name] = append(lists[e.Name], h)
+	}
 	var b strings.Builder
 	b.WriteString("{")
-	for i, e := range AgyEvents {
+	for i, n := range names {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		h := fmt.Sprintf(`{"type":"command","command":%q}`, hook+" "+e.Arg)
-		if strings.HasSuffix(e.Name, "ToolUse") {
-			h = fmt.Sprintf(`{"matcher":"","hooks":[%s]}`, h)
-		}
-		fmt.Fprintf(&b, "%q:[%s]", e.Name, h)
+		fmt.Fprintf(&b, "%q:[%s]", n, strings.Join(lists[n], ","))
 	}
 	b.WriteString("}")
 	return b.String()
