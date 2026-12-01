@@ -165,6 +165,9 @@ func (p *Panel) sampleSessions(now time.Time) {
 // cpuWindow readings (2 s each) make the last minute of a session's CPU.
 const cpuWindow = 30
 
+// staleAfter: a limit reading older than this is shown with its age.
+const staleAfter = 10 * time.Minute
+
 // cpuSpark draws the last minute of a session's CPU in 6 bars (averages of
 // 5 readings), scaled to its peak or to one full core.
 func cpuSpark(series []float64) string {
@@ -335,7 +338,16 @@ func (p *Panel) usageGroups(now time.Time) [][][]span {
 				bar = paceBar(on+off, int(elapsed*float64(n)+0.5), len([]rune(on)), barColor)
 			}
 			g := append([]span{sp(label+" ", cFaint)}, bar...)
-			gs = append(gs, append(g, sp(fmt.Sprintf(" %2.0f%%", pct), color), sp(left, leftStyle)))
+			pctSpan, old := sp(fmt.Sprintf(" %2.0f%%", pct), color), ""
+			if age := now.Sub(in.At); !in.At.IsZero() && age > staleAfter {
+				// An old reading: show its age, so a 0% from hours ago is not taken as now.
+				pctSpan, old = sp(fmt.Sprintf(" %2.0f%%", pct), cFaint), " "+i18n.T("usage.age", untilText(age))
+			}
+			g = append(g, pctSpan)
+			if old != "" {
+				g = append(g, sp(old, cFaint))
+			}
+			gs = append(gs, append(g, sp(left, leftStyle)))
 		}
 		add("5h", in.FiveHour, 5*time.Hour, 6)
 		add("7d", in.SevenDay, 7*24*time.Hour, 6) // same size as 5h, so wrapped lines line up

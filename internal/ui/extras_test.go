@@ -179,18 +179,23 @@ func TestPace(t *testing.T) {
 	}
 	// A stale reading keeps the pace it had: read 40 min ago, it ends in 20.
 	p.usage["a1"] = usage.Info{FiveHour: &usage.Limit{Percent: 50, Resets: now.Add(4*time.Hour - 40*time.Minute)}, At: now.Add(-40 * time.Minute)}
-	if foot := visible(strings.Join(p.statsLines(80), "")); !strings.Contains(foot, "50% ⚠20m") {
+	if foot := visible(strings.Join(p.statsLines(80), "")); !strings.Contains(foot, "50% "+i18n.T("usage.age", "40m")+" ⚠20m") {
 		t.Fatalf("stale reading: %q", foot)
 	}
 	// The status line stops at 99% once the limit is hit; past the forecast
 	// end it shows the time until the limit comes back.
 	p.usage["a1"] = usage.Info{FiveHour: &usage.Limit{Percent: 99, Resets: now.Add(7*time.Minute + 30*time.Second)}, At: now.Add(-10 * time.Minute)}
-	if foot := visible(strings.Join(p.statsLines(80), "")); !strings.Contains(foot, "99% ↻7m") {
+	if foot := visible(strings.Join(p.statsLines(80), "")); !strings.Contains(foot, "99% "+i18n.T("usage.age", "10m")+" ↻7m") {
 		t.Fatalf("spent limit: %q", foot)
 	}
 	p.usage["a1"] = usage.Info{FiveHour: &usage.Limit{Percent: 100, Resets: now.Add(30*time.Minute + 30*time.Second)}, At: now}
 	if foot := visible(strings.Join(p.statsLines(80), "")); !strings.Contains(foot, "100% ↻30m") {
 		t.Fatalf("full limit: %q", foot)
+	}
+	// A 0% read 1h27 ago must say how old it is, not look current.
+	p.usage["a1"] = usage.Info{FiveHour: &usage.Limit{Percent: 0, Resets: now.Add(35 * time.Minute)}, At: now.Add(-87 * time.Minute)}
+	if foot := visible(strings.Join(p.statsLines(80), "")); !strings.Contains(foot, i18n.T("usage.age", "1h27")) {
+		t.Fatalf("old reading shows its age: %q", foot)
 	}
 }
 

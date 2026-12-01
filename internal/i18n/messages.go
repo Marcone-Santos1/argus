@@ -18,6 +18,7 @@ var messages = map[string][2]string{
 	"hint.answer":      {"y answer", "y responde"},
 	"list.procs":       {"proc", "proc"},
 	"list.shells":      {"⚙ %d running", "⚙ %d rodando"},
+	"usage.age":        {"%s ago", "há %s"},
 	"help.limits":      {"limits: resets in 2h48 · ⚠ runs out in 29m at this pace · ↻ used up, back in 7m", "limites: reseta em 2h48 · ⚠ acaba em 29m no ritmo atual · ↻ esgotado, volta em 7m"},
 	"list.agent1":      {"◆ 1 agent", "◆ 1 agente"},
 	"list.agentN":      {"◆ %d agents", "◆ %d agentes"},
