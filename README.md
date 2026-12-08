@@ -89,7 +89,6 @@ go install github.com/Marcone-Santos1/argus/cmd/argus@latest                    
 | `b` | fold the list into a thin rail (and back) |
 | `[` `]` | move the session up or down the list |
 | `< >` | narrow / widen the list (or drag the border) |
-| `L` | switch between the app look and the classic one |
 | `z` | zoom |
 | `Esc` | hide the session on the right without closing it (or clear the filter) |
 | `x` | close the session (and offer to delete its worktree) |

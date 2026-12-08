@@ -98,7 +98,6 @@ command = "opencode"
 		t.Fatal(err)
 	}
 	p := New(Deps{Paths: paths.For(home, "x"), Config: cfg, Tmux: tmux.New("argus-ui-test-missing")})
-	p.prefs.Look = lookClassic // most tests check the classic list; the app look's set it
 	return p
 }
 
@@ -133,14 +132,23 @@ func TestRebuildItemsGroupsByFolder(t *testing.T) {
 		}
 		return strings.Join(got, "\n")
 	}
-	// Sessions first, grouped by folder; then one row per folder, newest
-	// first; the conversation already open is not repeated.
-	want := "session a1\nsession a3\nsession a2\nfolder /p/docs 1\nfolder /p/api 4"
-	if got := list(); got != want {
+	// Sessions first, under a heading per project; the past conversations
+	// fold into one row.
+	sessions := "folder /p/api 2\nsession a1\nsession a3\nfolder /p/site 1\nsession a2\n"
+	if got, want := list(), sessions+"folder "+recentKey+" 2"; got != want {
 		t.Fatalf("list:\n%s\nwant:\n%s", got, want)
 	}
-	if i := p.nthAgentItem(2); i != 2 {
+	if i := p.nthAgentItem(2); i != 4 {
 		t.Errorf("key 3 goes to the third session: %d", i)
+	}
+
+	// Opened, they are one row per folder, newest first; the conversation
+	// already open is not repeated.
+	p.selectKey("f:" + recentKey)
+	p.handleKey("enter")
+	want := sessions + "folder /p/docs 1\nfolder /p/api 4"
+	if got := list(); got != want {
+		t.Fatalf("past conversations:\n%s\nwant:\n%s", got, want)
 	}
 
 	// Enter opens a folder: its conversations (up to the limit) show under it.
@@ -153,8 +161,8 @@ func TestRebuildItemsGroupsByFolder(t *testing.T) {
 	// Left on a conversation closes its folder and selects it.
 	p.handleKey("down")
 	p.handleKey("left")
-	if p.selKey() != "f:/p/api" || len(p.items) != 5 {
-		t.Fatalf("left closes the folder: %s %d", p.selKey(), len(p.items))
+	if got := list(); p.selKey() != "f:/p/api" || got != strings.TrimSuffix(want, "\n  conversation c2\n  conversation c3\n  conversation c4\n  conversation c5") {
+		t.Fatalf("left closes the folder: %s\n%s", p.selKey(), got)
 	}
 
 	// The selection follows the item, not the position.
@@ -201,6 +209,7 @@ func TestKeyFilterAndInput(t *testing.T) {
 	p := testPanel(t)
 	p.histAll = []history.Entry{{Tool: "claude", ID: "c1", Dir: "/p/docs", Title: "Docs"}, {Tool: "claude", ID: "c2", Dir: "/p/api", Title: "Api"}}
 	p.rebuildItems("")
+	unfiltered := len(p.items)
 	p.handleKey("/")
 	for _, k := range []string{"a", "p", "i"} {
 		p.handleKey(k)
@@ -213,7 +222,7 @@ func TestKeyFilterAndInput(t *testing.T) {
 		t.Fatal("Enter leaves the filter and keeps it")
 	}
 	p.handleKey("esc")
-	if p.listFilter != "" || len(p.items) != 2 {
+	if p.listFilter != "" || len(p.items) != unfiltered {
 		t.Fatal("Esc in the list clears the filter")
 	}
 

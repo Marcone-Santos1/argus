@@ -27,12 +27,12 @@ const (
 // Row backgrounds: the selection, a session waiting for you, the rest of the
 // selected session's group. The theme's set changes them (see setPalette).
 const (
-	classicSel  = "\x1b[48;2;41;50;69m"
-	classicWait = "\x1b[48;2;58;48;32m"
-	classicSoft = "\x1b[48;2;34;40;56m"
+	darkSel  = "\x1b[48;2;41;50;69m"
+	darkWait = "\x1b[48;2;58;48;32m"
+	darkSoft = "\x1b[48;2;34;40;56m"
 )
 
-var bgSel, bgWait, bgSoft = classicSel, classicWait, classicSoft
+var bgSel, bgWait, bgSoft = darkSel, darkWait, darkSoft
 
 // accountHex are the account colors, given to the profiles in config order:
 // one glance at the tag (or the title above a session) says which account it is.

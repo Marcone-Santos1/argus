@@ -30,7 +30,7 @@ func TestClickTheList(t *testing.T) {
 		{Tool: "claude", ID: "c3", Dir: "/p/docs", Title: "Docs", Updated: now},
 	}
 	p.rebuildItems("")
-	p.viewList()
+	p.viewListApp()
 	row := func(key string) int {
 		for r, t := range p.rowTarget {
 			if t >= 0 && p.itemKey(t) == key {
@@ -42,9 +42,12 @@ func TestClickTheList(t *testing.T) {
 	}
 	click := func(r int) {
 		p.handleKey("mouse:click:" + itoa(r))
-		p.viewList()
+		p.viewListApp()
 	}
-	// A click on a folder opens it; its conversations get lines too.
+	// A click on the past conversations' row opens it, and one on a folder
+	// opens the folder; its conversations get lines too.
+	click(row("f:" + recentKey))
+	p.lastClick = time.Time{}
 	click(row("f:/p/api"))
 	if !p.expanded["/p/api"] || p.selKey() != "f:/p/api" {
 		t.Fatalf("click opens the folder: %v %s", p.expanded, p.selKey())

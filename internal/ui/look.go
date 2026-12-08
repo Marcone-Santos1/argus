@@ -12,24 +12,16 @@ import (
 	"github.com/Marcone-Santos1/argus/internal/tmux"
 )
 
-// ---------- the "app" look (key L): neutral colors, cards, sections ----------
-//
-// An alternative drawing of the list, kept beside the classic one while it is
-// tried out. Only the list changes; keys, items and actions are the same.
+// ---------- the list's look: neutral colors, cards, sections ----------
 
-const (
-	lookApp     = "app"
-	lookClassic = "classic"
-)
-
-// Pseudo folders of the app look: the hibernated sessions and the past
+// Pseudo folders of the list: the hibernated sessions and the past
 // conversations, each collapsed into one row until opened.
 const (
 	asleepKey = "\x00asleep"
 	recentKey = "\x00recent"
 )
 
-// Colors of the app look: a dark and a light set, chosen by the theme
+// Argus's colors: a dark and a light set, chosen by the theme
 // picked in Claude Code (see claudetheme.go). In tmux styles, the h* ones.
 var (
 	aBg, aMain                                      string // the panel's and the sessions' backgrounds (#rrggbb)
@@ -57,9 +49,9 @@ func paneStyle(bg string) string {
 func fg(r, g, b int) string  { return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", r, g, b) }
 func bgc(r, g, b int) string { return fmt.Sprintf("\x1b[48;2;%d;%d;%dm", r, g, b) }
 
-// setPalette switches the app look's colors to a set: dark, night or light.
+// setPalette switches Argus's colors to a set: dark, night or light.
 func setPalette(mode string) {
-	bgSel, bgWait, bgSoft = classicSel, classicWait, classicSoft
+	bgSel, bgWait, bgSoft = darkSel, darkWait, darkSoft
 	defer func() { // the pickers' rows, on the set's own cards
 		if mode != install.ThemeDark {
 			bgSel, bgWait, bgSoft = aCard, aNeed, aCard
@@ -98,7 +90,7 @@ func setPalette(mode string) {
 	hAmber, hGreen, hClaude = "#f5b14c", "#4ade80", "#d97757"
 }
 
-// paletteFrom sets the app look's colors from a generated set.
+// paletteFrom sets Argus's colors from a generated set.
 func paletteFrom(p install.Palette) {
 	e := func(h string, back bool) string {
 		v, _ := strconv.ParseUint(strings.TrimPrefix(h, "#"), 16, 32)
@@ -121,55 +113,24 @@ func paletteFrom(p install.Palette) {
 	hAmber, hGreen, hClaude = p.Amber, p.Green, p.Claude
 }
 
-// appLook: the app look is the default; L switches to the classic one.
-func (p *Panel) appLook() bool { return p.prefs.Look != lookClassic }
-
-// toggleLook switches between the classic and the app look and remembers it.
-func (p *Panel) toggleLook() {
-	if p.appLook() {
-		p.prefs.Look = lookClassic
-	} else {
-		p.prefs.Look = lookApp
-	}
-	_ = p.prefs.Save()
-	setPalette(p.themeMode())
-	p.applyLook()
-	p.prevLines = nil // full redraw: the background changed
-	p.rebuildItems(p.selKey())
-	p.flash(i18n.T("msg.look." + map[bool]string{true: "app", false: "classic"}[p.appLook()]))
-}
-
 // applyLook sets what tmux draws for the look: the panel's background, the
-// borders and, in the app look, the status line at the bottom.
+// borders and the tabs line on top.
 func (p *Panel) applyLook() {
 	if p.d.Self == "" {
 		return
 	}
 	s := tmux.Session
-	if p.appLook() {
-		_, _ = p.d.Tmux.Run("set", "-p", "-t", p.d.Self, "window-style", paneStyle(aBg),
-			";", "set", "-p", "-t", p.d.Self, "window-active-style", paneStyle(aBg),
-			";", "set", "-g", "window-style", paneStyle(aMain),
-			";", "set", "-g", "window-active-style", paneStyle(aMain),
-			";", "set", "-g", "pane-border-style", "fg="+hLine+",bg="+aMain,
-			";", "set", "-g", "pane-active-border-style", "fg="+hLine2+",bg="+aMain,
-			";", "set", "-t", s, "status-style", "bg="+aBg+",fg="+hMuted,
-			";", "set", "-t", s, "status-format[0]", "#{@argus_tabs}",
-			";", "set", "-t", s, "status-position", "top",
-			";", "set", "-t", s, "status", "on")
-		p.tabsText = ""
-	} else {
-		_, _ = p.d.Tmux.Run("set", "-pu", "-t", p.d.Self, "window-style",
-			";", "set", "-pu", "-t", p.d.Self, "window-active-style",
-			";", "set", "-gu", "window-style",
-			";", "set", "-gu", "window-active-style",
-			";", "set", "-g", "pane-border-style", "fg=#3b4048",
-			";", "set", "-g", "pane-active-border-style", "fg=#4d6491",
-			";", "set", "-u", "-t", s, "status-style",
-			";", "set", "-u", "-t", s, "status-format",
-			";", "set", "-u", "-t", s, "status-position",
-			";", "set", "-u", "-t", s, "status")
-	}
+	_, _ = p.d.Tmux.Run("set", "-p", "-t", p.d.Self, "window-style", paneStyle(aBg),
+		";", "set", "-p", "-t", p.d.Self, "window-active-style", paneStyle(aBg),
+		";", "set", "-g", "window-style", paneStyle(aMain),
+		";", "set", "-g", "window-active-style", paneStyle(aMain),
+		";", "set", "-g", "pane-border-style", "fg="+hLine+",bg="+aMain,
+		";", "set", "-g", "pane-active-border-style", "fg="+hLine2+",bg="+aMain,
+		";", "set", "-t", s, "status-style", "bg="+aBg+",fg="+hMuted,
+		";", "set", "-t", s, "status-format[0]", "#{@argus_tabs}",
+		";", "set", "-t", s, "status-position", "top",
+		";", "set", "-t", s, "status", "on")
+	p.tabsText = ""
 }
 
 // tmuxSpans writes spans in tmux's style syntax (#[fg=...]), for the status
@@ -205,7 +166,7 @@ func escHex(esc, prefix string) string {
 	return fmt.Sprintf("#%02x%02x%02x", r, g, b)
 }
 
-// tabsLine is, in the app look, tmux's status line at the top: one tab per
+// tabsLine is tmux's status line at the top: one tab per
 // open session, under the session on the right, the shown one highlighted.
 // Each tab is a tmux range, so a click on it reaches the panel (see _tab).
 func (p *Panel) tabsLine(shown string) string {
@@ -287,7 +248,7 @@ func (p *Panel) syncTabs() {
 
 // clickTab shows the session whose tab was clicked.
 func (p *Panel) clickTab(id string) {
-	if p.appLook() && p.selectKey("a:"+id) {
+	if p.selectKey("a:" + id) {
 		p.swapC = nil
 		p.showSelected()
 	}
@@ -315,7 +276,7 @@ func stripTmux(s string) string {
 	return b.String()
 }
 
-// appItems reorders the sessions for the app look: those waiting for you
+// appItems reorders the sessions for the list: those waiting for you
 // first, then the rest by folder, then the hibernated ones (one row while
 // collapsed). The past conversations become one row until opened.
 func (p *Panel) appItems(sessions, past []item) []item {
@@ -647,9 +608,9 @@ func (p *Panel) needCard(a agent, sel bool, now time.Time, w int) []string {
 	return out
 }
 
-// appPanelTitle is the panel's border title in the app look: the name and how
+// panelTitle is the panel's border title: the name and how
 // many sessions need you, work and are done, in the look's colors.
-func (p *Panel) appPanelTitle() string {
+func (p *Panel) panelTitle() string {
 	var need, work, done int
 	for _, a := range p.agents {
 		switch {

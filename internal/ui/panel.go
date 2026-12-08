@@ -157,7 +157,7 @@ type Panel struct {
 	cpuHist []float64 // last CPU readings, for the footer sparkline
 	memHist []float64 // last memory readings (% in use)
 
-	tabsText      string            // the tabs row (app look)
+	tabsText      string            // the tabs row
 	editors       map[string]string // code column: folder -> editor pane
 	rail          bool              // the list folded into a rail (key b)
 	editorPane    string            // the editor shown (in the main window)
@@ -174,7 +174,7 @@ type Panel struct {
 	lastEdit      map[string]string // session -> last edit opened in the code column
 	edW           int
 	dispW         int    // width of the session shown on the right
-	statusText    string // what the status line shows (app look)
+	statusText    string // what the status line shows
 	statusLeft    string
 	statusAt      time.Time
 	expanded      map[string]bool   // folders of past conversations opened in the list
@@ -266,8 +266,8 @@ func (p *Panel) Run() error {
 		p.editOff = fi.Size() // edits from before this panel are old news
 	}
 	before := paletteMode
-	p.themeCheck(true)                        // the palette, before the first drawing
-	if p.appLook() && paletteMode == before { // a palette change applied it already
+	p.themeCheck(true)         // the palette, before the first drawing
+	if paletteMode == before { // a palette change applied it already
 		p.applyLook()
 	}
 

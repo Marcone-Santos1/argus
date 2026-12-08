@@ -89,7 +89,6 @@ O `argus install` acrescenta um hook às configurações de cada agente, ao lado
 | `b` | recolhe a lista numa faixa fina (e volta) |
 | `[` `]` | sobe ou desce a sessão na lista |
 | `< >` | estreita / alarga a lista (ou arraste a borda) |
-| `L` | alterna entre o visual de app e o clássico |
 | `z` | zoom |
 | `Esc` | tira a sessão da direita sem fechar (ou limpa o filtro) |
 | `x` | fecha a sessão (e oferece apagar o worktree) |

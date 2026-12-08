@@ -19,7 +19,7 @@ import (
 //
 // Each Claude account keeps its theme in its settings.json. The last one
 // picked (with /theme, in any account) wins: it is copied to the other
-// accounts, and the app look turns light or dark with it, list, tabs,
+// accounts, and Argus's look turns light or dark with it, list, tabs,
 // sessions and editor alike. Checked every 10 s: a stat per account.
 
 // themeFile is one account's settings, as last seen.
@@ -153,12 +153,10 @@ func (p *Panel) argusMode() string {
 	return install.ThemeDark
 }
 
-// themeMode is the set the app look draws with: the Argus theme's own set,
-// or light or dark after another Claude theme. The classic look is dark.
+// themeMode is the set the list draws with: the Argus theme's own set, or
+// light or dark after another Claude theme.
 func (p *Panel) themeMode() string {
 	switch {
-	case !p.appLook():
-		return install.ThemeDark
 	case p.claudeTheme == argusTheme:
 		return p.argusMode()
 	case p.themeIsLight(p.claudeTheme):
@@ -167,7 +165,7 @@ func (p *Panel) themeMode() string {
 	return install.ThemeDark
 }
 
-// followTheme applies the Claude theme to the app look and to the editor.
+// followTheme applies the Claude theme to Argus and to the editor.
 func (p *Panel) followTheme() {
 	mode := p.themeMode()
 	p.setFreshTheme(mode)
@@ -183,9 +181,7 @@ func (p *Panel) repaint() {
 	p.prevLines = nil
 	p.tabsText = ""
 	p.titles = map[string]string{}
-	if p.appLook() {
-		p.applyLook()
-	}
+	p.applyLook()
 }
 
 // setFreshTheme picks Argus's Fresh theme for the look (only when the

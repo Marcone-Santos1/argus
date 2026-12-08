@@ -276,8 +276,6 @@ func (p *Panel) keyList(k string) {
 		p.compactSelected()
 	case "C":
 		p.handoffSelected()
-	case "L":
-		p.toggleLook()
 	case "T":
 		p.openThemes()
 	case "e":

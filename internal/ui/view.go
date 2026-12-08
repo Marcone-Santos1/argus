@@ -74,10 +74,8 @@ func (p *Panel) frame() []string {
 	default:
 		if p.rail && p.mode == modeList {
 			lines = p.viewRail()
-		} else if p.appLook() {
-			lines = p.viewListApp()
 		} else {
-			lines = p.viewList()
+			lines = p.viewListApp()
 		}
 		if p.mode == modeConfirm && len(lines) >= 2 {
 			// The question also goes on top: at the foot of a long list it
@@ -132,120 +130,6 @@ func (p *Panel) draw(lines []string) {
 // Width of the CPU sparkline (one block per 2 s reading).
 const sparkLen = 8
 
-func (p *Panel) viewList() []string {
-	w := p.w
-	var body []string
-	if p.mode == modeFilter || p.listFilter != "" {
-		cursor := ""
-		if p.mode == modeFilter {
-			cursor = "█"
-		}
-		body = append(body, line(w, "", sp(" / ", cAccent), sp(p.listFilter+cursor, "")), "")
-	}
-	focusLine := -1
-	now := time.Now()
-	num := 0
-	if len(p.agents) == 0 && p.listFilter == "" {
-		body = append(body, line(w, "", sp(i18n.T("list.empty1"), cQuiet)), line(w, "", sp(i18n.T("list.empty2"), cQuiet)))
-	}
-	recents := false
-	p.folderW = 0
-	for _, it := range p.items {
-		if it.folder {
-			p.folderW = max(p.folderW, width(p.folderName(it.dir)))
-		}
-	}
-	p.folderW = min(p.folderW, max(w/3, 8))
-	var targets []int
-	mark := func(t int) {
-		for len(targets) < len(body) {
-			targets = append(targets, t)
-		}
-	}
-	selDir := ""
-	if p.sel >= 0 && p.sel < len(p.items) && p.items[p.sel].agent >= 0 && p.mode != modeFilter {
-		selDir = p.items[p.sel].dir
-	}
-	group := ""
-	for idx, it := range p.items {
-		mark(-1)
-		sel := idx == p.sel && p.mode != modeFilter
-		if it.agent < 0 && !recents {
-			recents = true
-			body = append(body, "", line(w, "", sp(" "+i18n.T("sec.recent"), cFaint)))
-		}
-		if it.agent >= 0 && it.dir != group {
-			if group != "" {
-				body = append(body, "")
-				mark(-1)
-			}
-			group = it.dir
-			body = append(body, p.groupHeader(it.dir, it.dir == selDir, w))
-			mark(idx) // a click on the folder selects its first session
-		}
-		if idx == p.sel {
-			focusLine = len(body)
-		}
-		switch {
-		case it.agent >= 0:
-			num++
-			a := p.agents[it.agent]
-			body = append(body, p.agentRows(a, num, sel, now, w)...)
-			if pr, ok := p.prompts[a.ID]; ok && a.Status == status.Waiting {
-				pl := p.promptLines(pr, w)
-				body = append(body, pl[len(pl)-1]) // the options; the question is on the row
-			}
-		case it.folder:
-			body = append(body, p.folderRow(it, sel, now, w))
-		default:
-			body = append(body, p.entryRow(it.entry, sel, now, w))
-		}
-		mark(idx)
-	}
-	if p.hiddenFolders > 0 && p.listFilter == "" {
-		body = append(body, line(w, "", sp(i18n.T("list.more", p.hiddenFolders), cFaint)))
-	}
-	if len(p.items) == 0 && p.listFilter != "" {
-		body = append(body, line(w, "", sp(i18n.T("list.nothing"), cQuiet)))
-	}
-	p.syncPanelTitle()
-	return p.layoutClick(body, targets, p.footer(), max(focusLine, 0))
-}
-
-// section is a part's heading: a small label and a rule to the edge.
-func section(label string, w int) string {
-	return line(w, "", sp(" "+label+" ", "\x1b[1m"+cQuiet), sp(strings.Repeat("─", max(w-width(label)-2, 0)), cFaint))
-}
-
-// panelTitle is the text tmux draws on the panel's top border: the name and,
-// on its right, how many sessions are in each state.
-func (p *Panel) panelTitle() string {
-	if p.appLook() {
-		return p.appPanelTitle()
-	}
-	counts := map[string]int{}
-	for _, a := range p.agents {
-		st := a.Status
-		if p.shells[a.ID] > 0 {
-			st = status.Working // still running in the background
-		}
-		counts[st]++
-	}
-	t := " #[fg=#7aa2f7,bold]argus#[nobold] "
-	for _, st := range []string{status.Working, status.Waiting, status.Done} {
-		if counts[st] == 0 {
-			continue
-		}
-		icon, color, _ := statusStyle(st)
-		t += fmt.Sprintf(" #[fg=%s]%s %d", tmuxColor(color), icon, counts[st])
-	}
-	total := i18n.T("list.sessions", len(p.agents))
-	if len(p.agents) == 1 {
-		total = i18n.T("list.session")
-	}
-	return t + " #[fg=#6c717c]· " + total + " #[default]"
-}
-
 // syncPanelTitle updates the panel's border title, only when it changes.
 func (p *Panel) syncPanelTitle() {
 	t := p.panelTitle()
@@ -279,11 +163,7 @@ func (p *Panel) footer() []string {
 	if r := p.reading; r.DiskFree > 0 && r.DiskFree < diskLow {
 		foot = append(foot, line(w, "", sp(i18n.T("list.diskLow", size(r.DiskFree)), red)))
 	}
-	if p.appLook() {
-		foot = append(foot, "")
-	} else {
-		foot = append(foot, line(w, "", sp(strings.Repeat("─", w), cFaint)))
-	}
+	foot = append(foot, "")
 	foot = append(foot, p.statsLines(w)...)
 	for _, h := range wrapHints(tr(p.hintKeys()...), w) {
 		foot = append(foot, line(w, "", sp(stripANSI(h), cFaint)))
@@ -805,7 +685,6 @@ var helpKeys = []struct{ key, msg string }{
 	{"C", "help.handoff"},
 	{"e", "help.code"},
 	{"b", "help.rail"},
-	{"L", "help.look"},
 	{"T", "help.theme"},
 	{"a", "help.account"},
 	{"y", "help.answer"},

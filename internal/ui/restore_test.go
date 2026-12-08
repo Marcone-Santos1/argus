@@ -264,7 +264,6 @@ func TestWakeRegroupsList(t *testing.T) {
 
 	pn, tc := newServer(t, sock, p, cfg)
 	t.Cleanup(func() { _, _ = tc.Run("kill-server") })
-	pn.prefs.Look = lookApp
 	pn.reconcile()
 	pn.offerRestore()
 	pn.createAgent(t.TempDir(), cfg.Profiles[0], nil, "")
@@ -279,9 +278,6 @@ func TestWakeRegroupsList(t *testing.T) {
 	}
 	pn.expanded[asleepKey] = true
 	pn.reconcile()
-	if !pn.appLook() {
-		t.Skip("classic look")
-	}
 	target := ""
 	for _, a := range pn.agents {
 		if a.Session == "bbbbbbbb-1111-2222-3333-444444444444" {

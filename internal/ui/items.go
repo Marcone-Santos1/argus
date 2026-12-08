@@ -23,7 +23,7 @@ type item struct {
 	dir    string
 	agent  int  // index in p.agents; -1 = not a session
 	folder bool // a folder row (entry is its newest conversation)
-	header bool // app look: a project's heading over its sessions (folder too)
+	header bool // a project's heading over its sessions (folder too)
 	count  int  // folder: how many conversations it has
 	entry  history.Entry
 }
@@ -53,8 +53,8 @@ func (p *Panel) selectKey(k string) bool {
 			return true
 		}
 	}
-	// A session hidden in a collapsed group (app look): open the group.
-	if id, ok := strings.CutPrefix(k, "a:"); ok && p.appLook() {
+	// A session hidden in a collapsed group: open the group.
+	if id, ok := strings.CutPrefix(k, "a:"); ok {
 		for _, a := range p.agents {
 			if a.ID != id {
 				continue
@@ -151,9 +151,7 @@ func (p *Panel) rebuildItems(keep string) {
 			}
 		}
 	}
-	if p.appLook() {
-		p.items = p.appItems(append([]item{}, p.items[:sessions]...), append([]item{}, p.items[sessions:]...))
-	}
+	p.items = p.appItems(append([]item{}, p.items[:sessions]...), append([]item{}, p.items[sessions:]...))
 	if keep == "" || !p.selectKey(keep) {
 		// A conversation of a folder that closed: select the folder.
 		if !strings.HasPrefix(keep, "r:") || !p.selectFolderOf(keep) {

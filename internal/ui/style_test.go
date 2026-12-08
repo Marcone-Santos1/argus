@@ -61,7 +61,7 @@ func TestHeaderCountsByStatus(t *testing.T) {
 	p := testPanel(t)
 	p.agents = []agent{{Status: status.Working}, {Status: status.Working}, {Status: status.Waiting}}
 	h := p.panelTitle()
-	if !strings.Contains(h, "● 2") || !strings.Contains(h, "◐ 1") || strings.Contains(h, "✓") {
+	if !strings.Contains(h, "◜ 2") || !strings.Contains(h, "◐ 1") || strings.Contains(h, "●") {
 		t.Fatalf("contadores: %q", h)
 	}
 }

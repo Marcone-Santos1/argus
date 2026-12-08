@@ -40,12 +40,12 @@ func (p *Panel) openThemes() {
 	p.setFreshTheme(p.themeMode()) // the editor starts following closely
 }
 
-// previewTheme shows the chosen set everywhere it will go: Argus (the app
-// look), the editor and, when Claude is on the Argus theme, the sessions.
+// previewTheme shows the chosen set everywhere it will go: Argus, the
+// editor and, when Claude is on the Argus theme, the sessions.
 // Nothing is saved until ⏎.
 func (p *Panel) previewTheme() {
 	mode := themeModes[p.themeSel]
-	if p.appLook() && mode != paletteMode {
+	if mode != paletteMode {
 		setPalette(mode)
 		p.repaint()
 	}

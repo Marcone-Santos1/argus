@@ -111,9 +111,4 @@ env = { CLAUDE_CONFIG_DIR = "~/.claude-work" }
 	if !lightLook {
 		t.Fatal("light after night")
 	}
-	// The classic look stays dark whatever the theme.
-	p.handleKey("L")
-	if lightLook {
-		t.Fatal("classic is dark")
-	}
 }
