@@ -148,6 +148,28 @@ func fillHandoff(tmpl, file, name, handoff string) string {
 	return strings.NewReplacer("{file}", file, "{name}", name, "{handoff}", handoff).Replace(tmpl)
 }
 
+// keepScreen is what goes before the new conversation's command line so the
+// old one's last screen survives. respawn-pane drops the visible screen
+// instead of scrolling it into the pane's history, so the history ended in
+// the middle of the old conversation's last answer: often one you had not
+// read yet, when Argus did the handoff by itself. The screen is saved now
+// and printed back by the new command, then a full clear scrolls it into
+// the history (tmux's scroll-on-clear, on by default) and the new
+// conversation starts on a clean screen.
+func (p *Panel) keepScreen(pane, id string) string {
+	const clear = `printf '\033[H\033[2J'; `
+	out, err := p.d.Tmux.Run("capture-pane", "-p", "-e", "-t", pane)
+	if err != nil || strings.TrimSpace(out) == "" {
+		return clear
+	}
+	f := filepath.Join(p.d.Paths.State, "_handoff", id+".screen")
+	if os.WriteFile(f, []byte(out+"\n"), 0o600) != nil {
+		return clear
+	}
+	q := shellQuote(f)
+	return "cat " + q + "; rm -f " + q + "; " + clear
+}
+
 // maxInlineHandoff caps what {handoff} puts into the new conversation's
 // first message: it is meant for an id, not for a whole handoff.
 const maxInlineHandoff = 1000
@@ -298,6 +320,7 @@ func (p *Panel) finishHandoff(id string) {
 	delete(p.handoffWarn, id)
 	env, cmd := p.launch(id, prof, nil)
 	p.firstPrompt = ""
+	cmd[len(cmd)-1] = p.keepScreen(a.Pane, id) + cmd[len(cmd)-1]
 	args := append([]string{"respawn-pane", "-k", "-t", a.Pane, "-c", a.Dir}, env...)
 	if _, err := p.d.Tmux.Run(append(args, cmd...)...); err != nil {
 		p.flash(err.Error())

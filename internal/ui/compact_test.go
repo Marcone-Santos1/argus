@@ -167,6 +167,16 @@ func TestHandoffWithRealTmux(t *testing.T) {
 	if len(pn.agents) != 1 || pn.agents[0].ID != id || pn.agents[0].Pane != pane {
 		t.Fatalf("same session, same pane: %+v", pn.agents)
 	}
+	// The old conversation's last screen (the typed handoff prompt) is kept
+	// in the pane's history, and the new one starts on a clean screen.
+	screen, _ := tc.Run("capture-pane", "-p", "-t", pane)
+	all, _ := tc.Run("capture-pane", "-p", "-S", "-", "-t", pane)
+	if strings.Contains(screen, "Write a handoff") || !strings.Contains(all, "Write a handoff") {
+		t.Fatalf("old screen in the history, new one clean:\nscreen:\n%s\nall:\n%s", screen, all)
+	}
+	if _, err := os.Stat(filepath.Join(p.State, "_handoff", id+".screen")); err == nil {
+		t.Fatal("the saved screen is removed once printed")
+	}
 	if _, ok := pn.handoffs[id]; ok {
 		t.Fatal("handoff done")
 	}
