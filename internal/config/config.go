@@ -99,7 +99,8 @@ type Config struct {
 	CompactAt    int    `toml:"compact_at"`
 	CompactFocus string `toml:"compact_focus"`
 	// HandoffPrompt asks a session to hand its work over ({file}, {name});
-	// HandoffResume starts the new conversation that continues it (key C).
+	// HandoffResume starts the new conversation that continues it (key C),
+	// and can also take {handoff}: what the session wrote in {file}.
 	HandoffPrompt string `toml:"handoff_prompt"`
 	HandoffResume string `toml:"handoff_resume"`
 	// HandoffAt hands a Claude session's work over by itself (as C does) when
@@ -154,10 +155,14 @@ compact_focus = "keep the goal of the task, the decisions made, the files change
 # C continues the selected session in a new conversation, in the same place:
 # the session first writes a handoff (handoff_prompt), then a new
 # conversation starts with handoff_resume. {file} is a file in Argus's state
-# folder for this session, {name} the session's name. With ai-memory, for
-# example:
-#   handoff_prompt = "Save an ai-memory handoff titled \"{name}\" with the goal, decisions, files changed, what works, what is missing and the next step."
-#   handoff_resume = "Accept the ai-memory handoff titled \"{name}\" and continue the work."
+# folder for this session, {name} the session's name, and {handoff} (in
+# handoff_resume) what the session wrote in {file}. When handoff_prompt names
+# {file}, the new conversation starts only if the session wrote it. With
+# ai-memory, have the session write the handoff's id there: its session-end
+# hook leaves a thinner handoff behind, which the new conversation would get
+# instead. For example:
+#   handoff_prompt = "Save an ai-memory handoff (memory_handoff_begin) with the goal, decisions, files changed, what works, what is missing and the next step. Then write to {file} only its handoff_id and the workspace and project you saved it in."
+#   handoff_resume = "Continue the work from the ai-memory handoff {handoff}: claim it with memory_handoff_accept using that handoff_id, workspace and project. If it answers consumed_by_hook, it is the handoff already in your context."
 handoff_prompt = "Write a handoff to {file} for whoever continues this work in a new conversation: the goal, the decisions made, the files changed, what works, what is missing and the next step. Only write the file."
 handoff_resume = "Continue the work described in {file}. Read it first."
 

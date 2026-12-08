@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Marcone-Santos1/argus/internal/config"
 	"github.com/Marcone-Santos1/argus/internal/paths"
@@ -187,6 +188,24 @@ func TestHandoffWithRealTmux(t *testing.T) {
 	}
 	if pn.handoffAuto[id] {
 		t.Fatal("auto flag cleared")
+	}
+}
+
+// {handoff} gives the new conversation what the session wrote in its file,
+// on one line and capped: with ai-memory, the exact handoff to claim.
+func TestFillHandoffInlinesTheFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "h.md")
+	_ = os.WriteFile(file, []byte("handoff_id=01a2\n  workspace=default project=velvet\n"), 0o644)
+	got := fillHandoff("Claim {handoff} of {name} ({file})", file, "dd", inlineHandoff(file))
+	if want := "Claim handoff_id=01a2 workspace=default project=velvet of dd (" + file + ")"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	_ = os.WriteFile(file, []byte(strings.Repeat("é", 2000)), 0o644)
+	if s := inlineHandoff(file); len(s) > maxInlineHandoff || !utf8.ValidString(s) || s == "" {
+		t.Fatalf("capped on a rune boundary: %d bytes, valid %v", len(s), utf8.ValidString(s))
+	}
+	if s := inlineHandoff(filepath.Join(t.TempDir(), "none")); s != "" {
+		t.Fatalf("no file, nothing inlined: %q", s)
 	}
 }
 

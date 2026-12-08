@@ -138,8 +138,31 @@ func (p *Panel) handoffFile(id string) string {
 	return filepath.Join(p.d.Paths.State, "_handoff", id+".md")
 }
 
-func fillHandoff(tmpl, file, name string) string {
-	return strings.NewReplacer("{file}", file, "{name}", name).Replace(tmpl)
+// fillHandoff fills a handoff template: {file} is the session's handoff
+// file, {name} its name and {handoff} what the session wrote in that file.
+// With a memory tool that is the handoff's id and scope, so the new
+// conversation claims that exact handoff: the tool's own session-end hook
+// leaves a thinner one behind it, and the old session may have saved it
+// under another project than the folder's.
+func fillHandoff(tmpl, file, name, handoff string) string {
+	return strings.NewReplacer("{file}", file, "{name}", name, "{handoff}", handoff).Replace(tmpl)
+}
+
+// maxInlineHandoff caps what {handoff} puts into the new conversation's
+// first message: it is meant for an id, not for a whole handoff.
+const maxInlineHandoff = 1000
+
+// inlineHandoff is the handoff file's text on one line, capped.
+func inlineHandoff(file string) string {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	s := strings.Join(strings.Fields(string(b)), " ")
+	if len(s) > maxInlineHandoff {
+		s = strings.ToValidUTF8(s[:maxInlineHandoff], "")
+	}
+	return s
 }
 
 // autoResumeNote goes after handoff_resume when Argus started the handoff by
@@ -207,7 +230,7 @@ func (p *Panel) startHandoff(id string, auto bool) bool {
 	file := p.handoffFile(id)
 	_ = os.MkdirAll(filepath.Dir(file), 0o755)
 	_ = os.Remove(file) // an old one must not pass for this one
-	if err := p.typeInto(a.Pane, fillHandoff(p.d.Config.HandoffPrompt, file, a.Name)); err != nil {
+	if err := p.typeInto(a.Pane, fillHandoff(p.d.Config.HandoffPrompt, file, a.Name, "")); err != nil {
 		p.flash(err.Error())
 		return false
 	}
@@ -268,7 +291,7 @@ func (p *Panel) finishHandoff(id string) {
 			return
 		}
 	}
-	p.firstPrompt = fillHandoff(p.d.Config.HandoffResume, file, a.Name)
+	p.firstPrompt = fillHandoff(p.d.Config.HandoffResume, file, a.Name, inlineHandoff(file))
 	if auto {
 		p.firstPrompt += " " + autoResumeNote
 	}
