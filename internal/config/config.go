@@ -102,6 +102,10 @@ type Config struct {
 	// HandoffResume starts the new conversation that continues it (key C).
 	HandoffPrompt string `toml:"handoff_prompt"`
 	HandoffResume string `toml:"handoff_resume"`
+	// HandoffAt hands a Claude session's work over by itself (as C does) when
+	// a turn ends with more than this many tokens in its context (0 = off);
+	// when on, it takes the place of CompactAt.
+	HandoffAt int `toml:"handoff_at"`
 	// Editor is the command the code column (key e) runs in a folder.
 	Editor    string     `toml:"editor"`
 	Notify    []string   `toml:"notify"`
@@ -156,6 +160,14 @@ compact_focus = "keep the goal of the task, the decisions made, the files change
 #   handoff_resume = "Accept the ai-memory handoff titled \"{name}\" and continue the work."
 handoff_prompt = "Write a handoff to {file} for whoever continues this work in a new conversation: the goal, the decisions made, the files changed, what works, what is missing and the next step. Only write the file."
 handoff_resume = "Continue the work described in {file}. Read it first."
+
+# A Claude session whose turn ends with more than this many tokens in its
+# context continues in a new conversation by itself (as C does) while you are
+# not looking at it; the one on screen only gets a notice. Every message sends
+# the whole conversation again, so a smaller one costs less. The new
+# conversation loads the handoff and waits for you. When on, it takes the
+# place of compact_at. 0 turns it off.
+handoff_at = 0
 
 # The editor of the code column (key e), run in the session's folder.
 editor = "fresh"
@@ -324,6 +336,9 @@ func Parse(data, home string) (*Config, error) {
 	}
 	if c.CompactFocus == "" {
 		c.CompactFocus = DefaultCompactFocus
+	}
+	if c.HandoffAt < 0 {
+		c.HandoffAt = 0
 	}
 	if c.HandoffPrompt == "" || c.HandoffResume == "" {
 		c.HandoffPrompt, c.HandoffResume = DefaultHandoffPrompt, DefaultHandoffResume

@@ -212,6 +212,8 @@ var messages = map[string][2]string{
 	"msg.handoffCancel":   {"handoff of %s cancelled", "handoff de %s cancelado"},
 	"msg.handoffMissing":  {"%s finished without writing the handoff file: kept as it was", "%s terminou sem escrever o arquivo de handoff: ficou como estava"},
 	"msg.handoffDone":     {"%s continues in a new conversation", "%s continua numa conversa nova"},
+	"msg.handoffAuto":     {"%s passed %dk tokens of context: it is writing its handoff to continue in a new conversation (C cancels)", "%s passou de %dk tokens de contexto: está escrevendo o handoff para continuar numa conversa nova (C cancela)"},
+	"msg.handoffSuggest":  {"%s has %dk tokens of context and each message sends it all again: Ctrl+\\ then C continues in a new conversation", "%s está com %dk tokens de contexto e cada mensagem reenvia tudo: Ctrl+\\ e C continua numa conversa nova"},
 	"msg.restarted":       {"%s restarted", "%s reiniciada"},
 	"msg.restartActive":   {"%s is active; restarting stops what it is doing. Continue? (y/n)", "%s está ativa; reiniciar para o que ela está fazendo. Continuar? (s/n)"},
 	"msg.switched":        {"%s now uses %s", "%s agora usa %s"},

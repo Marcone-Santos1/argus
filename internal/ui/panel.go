@@ -121,6 +121,8 @@ type Panel struct {
 	seenAt       map[string]time.Time   // last time each session was on the right (hibernation)
 	bgAgents     map[string]int         // background agents still running after the turn ended
 	handoffs     map[string]string      // sessions writing a handoff (C): id → its file
+	handoffAuto  map[string]bool        // handoffs Argus started (handoff_at): the new conversation waits
+	handoffWarn  map[string]bool        // sessions on screen already told they passed handoff_at
 	compacted    map[string]time.Time   // when each session was last sent /compact
 	bgTick       int
 	transcripts  map[string]string  // conversation id -> transcript path
@@ -236,7 +238,7 @@ func New(d Deps) *Panel {
 		d: d, prefs: config.LoadPrefs(d.Paths.Prefs()), hist: h,
 		recentC: make(chan []history.Entry, 1), metrics: map[string]float64{},
 		asyncC: make(chan func(), 16), git: map[string]gitState{}, reply: map[string]string{},
-		usage: map[string]usage.Info{}, meters: map[string]usage.Meter{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, shells: map[string]int{}, sized: map[string]string{},
+		usage: map[string]usage.Info{}, meters: map[string]usage.Meter{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, handoffAuto: map[string]bool{}, handoffWarn: map[string]bool{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, shells: map[string]int{}, sized: map[string]string{},
 		res: map[string]sessRes{}, cpuPrev: map[int]uint64{}, cpuSeries: map[string][]float64{},
 		screens: map[string][]string{},
 		prompts: map[string]prompt{}, expanded: map[string]bool{}, editors: map[string]string{}, lastEdit: map[string]string{}, codeOpen: map[string]bool{}, themeFiles: map[string]themeFile{}, titleOf: map[string]string{}, captureC: make(chan string, 8),

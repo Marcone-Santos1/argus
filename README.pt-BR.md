@@ -33,7 +33,7 @@ Com uma dúzia de sessões entre projetos e contas, o difícil deixa de ser o c�
 - `v` mostra a tela de todas as sessões lado a lado; `g` mostra a linha do tempo do dia.
 
 **Leve**
-- Uma conversa longa recebe um `/compact` entre turnos quando o contexto passa de `compact_at` (desligado por padrão), em vez de compactar sozinha no meio de uma tarefa. O `C` passa o trabalho para uma conversa nova no mesmo lugar.
+- Uma conversa longa recebe um `/compact` entre turnos quando o contexto passa de `compact_at` (desligado por padrão), em vez de compactar sozinha no meio de uma tarefa. O `C` passa o trabalho para uma conversa nova no mesmo lugar. Com o `handoff_at` (em tokens, desligado por padrão), o Argus faz o mesmo que o `C` sozinho, entre turnos, na sessão que você não está olhando; a que está na tela recebe um aviso, e a conversa nova espera por você. A lista mostra o contexto de cada sessão em tokens, amarelo a partir de 150k e vermelho a partir de 250k: cada mensagem reenvia a conversa inteira, então o custo cresce junto.
 - Sessões paradas hibernam depois de 2 horas: o processo fecha para liberar memória e o Enter retoma de onde parou.
 - `T` escolhe o tema (escuro, noite, synthwave, rosa, vibrante, bordô, claro). Vale na hora para o painel, para toda sessão do Claude Code no tema Argus e para o editor.
 - `argus bench` confere o orçamento de desempenho: hook abaixo de 5 ms por evento, painel abaixo de 0,5% de CPU parado, menos de 30 MB de memória. O rodapé avisa quando algo na máquina dispara.
@@ -102,7 +102,7 @@ Mouse: clique seleciona (a sessão aparece à direita), clique duplo entra; cliq
 
 ## Configuração
 
-`~/.config/argus/config.toml` guarda as pastas de projetos, os perfis, as regras de perfil por pasta, o limite de sessões, quais mudanças de estado notificam (`notify = ["waiting", "done"]`), o editor (`editor = "fresh"`), o `hibernate_after` (`"0"` desliga a hibernação), o `compact_at` e o `compact_focus` (quando e como uma conversa longa é compactada), o `handoff_prompt` e o `handoff_resume` (o que o `C` pede: um arquivo por padrão, ou o handoff de uma ferramenta de memória) e o `storm_rate`, os processos por minuto que disparam o alarme do rodapé (2000 por padrão, `-1` desliga).
+`~/.config/argus/config.toml` guarda as pastas de projetos, os perfis, as regras de perfil por pasta, o limite de sessões, quais mudanças de estado notificam (`notify = ["waiting", "done"]`), o editor (`editor = "fresh"`), o `hibernate_after` (`"0"` desliga a hibernação), o `compact_at` e o `compact_focus` (quando e como uma conversa longa é compactada), o `handoff_prompt` e o `handoff_resume` (o que o `C` pede: um arquivo por padrão, ou o handoff de uma ferramenta de memória), o `handoff_at` (a partir de quantos tokens o Argus faz o `C` sozinho; ocupa o lugar do `compact_at`) e o `storm_rate`, os processos por minuto que disparam o alarme do rodapé (2000 por padrão, `-1` desliga).
 
 O Argus vigia o `remote-settings.json` que uma organização Claude Team ou Enterprise envia para cada conta e avisa (no painel e por notificação) quando ele muda, dizendo o que foi definido, como `env.OTEL_LOG_USER_PROMPTS`.
 

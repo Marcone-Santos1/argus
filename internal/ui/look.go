@@ -594,11 +594,11 @@ func (p *Panel) appRows(a agent, sel, asleep bool, now time.Time, w int) []strin
 		}
 		if in.Context > 0 && !asleep {
 			on, off := cells(in.Context, 4)
-			c := ctxColor(in.Context)
+			c := ctxColorOf(in)
 			if c == cQuiet {
 				c = aMuted
 			}
-			add(sp("ctx ", aFaint), sp(on, c), sp(off, aFaint), sp(fmt.Sprintf(" %.0f%%", in.Context), c))
+			add(sp("ctx ", aFaint), sp(on, c), sp(off, aFaint), sp(" "+ctxLabel(in), c))
 		}
 	}
 	if r, ok := p.res[a.ID]; ok && r.RSS > 0 {

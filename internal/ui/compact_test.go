@@ -48,6 +48,76 @@ func TestShouldCompact(t *testing.T) {
 	}
 }
 
+func TestShouldHandoff(t *testing.T) {
+	p := testPanel(t)
+	p.d.Config.HandoffAt = 150_000
+	now := time.Now()
+	a := agent{ID: "a1", Profile: "personal", Status: status.Done}
+	p.usage["a1"] = usage.Info{Context: 40, Tokens: 162_000, At: now}
+	if !p.shouldHandoff(a) {
+		t.Fatal("done above handoff_at: hand over")
+	}
+	p.handoffs["a1"] = "f"
+	if p.shouldHandoff(a) {
+		t.Fatal("a handoff already under way")
+	}
+	delete(p.handoffs, "a1")
+	p.compacted["a1"] = now.Add(time.Second)
+	if p.shouldHandoff(a) {
+		t.Fatal("the reading is from before the last compact")
+	}
+	delete(p.compacted, "a1")
+	p.bgAgents["a1"] = 1
+	if p.shouldHandoff(a) {
+		t.Fatal("subagents still running")
+	}
+	delete(p.bgAgents, "a1")
+	for name, b := range map[string]agent{
+		"working":  {ID: "a1", Profile: "personal", Status: status.Working},
+		"waiting":  {ID: "a1", Profile: "personal", Status: status.Waiting},
+		"asleep":   {ID: "a1", Profile: "personal", Status: status.Done, Asleep: now},
+		"opencode": {ID: "a1", Profile: "opencode", Status: status.Done},
+	} {
+		if p.shouldHandoff(b) {
+			t.Errorf("%s: no handoff", name)
+		}
+	}
+	p.usage["a1"] = usage.Info{Context: 95, Tokens: 120_000, At: now}
+	if p.shouldHandoff(a) {
+		t.Fatal("below handoff_at, however full the share is")
+	}
+	p.usage["a1"] = usage.Info{Context: 95, At: now}
+	if p.shouldHandoff(a) {
+		t.Fatal("tokens unknown: no handoff")
+	}
+	p.d.Config.HandoffAt = 0
+	p.usage["a1"] = usage.Info{Tokens: 900_000, At: now}
+	if p.shouldHandoff(a) {
+		t.Fatal("off by default")
+	}
+}
+
+func TestCtxLabelAndColor(t *testing.T) {
+	for _, c := range []struct {
+		in    usage.Info
+		label string
+		color string
+	}{
+		{usage.Info{Context: 12, Tokens: 48_200}, "48k", cQuiet},
+		{usage.Info{Context: 52, Tokens: 207_000}, "207k", cWorking},
+		{usage.Info{Context: 30, Tokens: 260_000}, "260k", cEnded},
+		{usage.Info{Context: 99, Tokens: 1_200_000}, "1.2M", cEnded},
+		{usage.Info{Context: 75}, "75%", cWorking}, // no tokens: the share decides
+	} {
+		if got := ctxLabel(c.in); got != c.label {
+			t.Errorf("%+v: label %q, want %q", c.in, got, c.label)
+		}
+		if got := ctxColorOf(c.in); got != c.color {
+			t.Errorf("%+v: color %q, want %q", c.in, got, c.color)
+		}
+	}
+}
+
 // C: the session gets the handoff text; when its turn ends a new
 // conversation starts in the same pane with the resume text.
 func TestHandoffWithRealTmux(t *testing.T) {
@@ -98,5 +168,48 @@ func TestHandoffWithRealTmux(t *testing.T) {
 	}
 	if _, ok := pn.handoffs[id]; ok {
 		t.Fatal("handoff done")
+	}
+
+	// handoff_at, out of sight: no question; the new conversation waits.
+	pn.d.Config.HandoffAt = 150_000
+	pn.agents[0].Status = status.Done
+	pn.usage[id] = usage.Info{Tokens: 170_000, At: time.Now()}
+	pn.autoHandoff(id)
+	if !pn.handoffAuto[id] || pn.handoffs[id] == "" {
+		t.Fatalf("Argus starts the handoff by itself (msg %q)", pn.msg)
+	}
+	_ = os.WriteFile(pn.handoffs[id], []byte("goal: y\n"), 0o644)
+	pn.finishHandoff(id)
+	time.Sleep(500 * time.Millisecond)
+	b, _ = os.ReadFile(logf)
+	if !strings.Contains(string(b), "Read it first. Argus started this conversation by itself") {
+		t.Fatalf("the automatic one is told to wait:\n%s", b)
+	}
+	if pn.handoffAuto[id] {
+		t.Fatal("auto flag cleared")
+	}
+}
+
+// The session on screen above handoff_at only gets a notice, once; under
+// the threshold again, a later crossing tells you again.
+func TestHandOverOnScreenOnlyWarns(t *testing.T) {
+	p := testPanel(t)
+	p.d.Config.HandoffAt = 150_000
+	a := agent{ID: "a1", Name: "velvet", Profile: "personal", Status: status.Done}
+	p.agents = []agent{a}
+	p.usage["a1"] = usage.Info{Tokens: 180_000, At: time.Now()}
+	p.handOver(a, true)
+	if _, ok := p.handoffs["a1"]; ok || !strings.Contains(p.msg, "180k") {
+		t.Fatalf("on screen: notice only (msg %q)", p.msg)
+	}
+	p.msg = ""
+	p.handOver(a, true)
+	if p.msg != "" {
+		t.Fatalf("the notice is not repeated: %q", p.msg)
+	}
+	p.usage["a1"] = usage.Info{Tokens: 60_000, At: time.Now()}
+	p.autoHandoff("a1")
+	if p.handoffWarn["a1"] {
+		t.Fatal("back under handoff_at: the notice can come again")
 	}
 }

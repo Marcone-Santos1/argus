@@ -13,6 +13,7 @@ import (
 	"github.com/Marcone-Santos1/argus/internal/history"
 	"github.com/Marcone-Santos1/argus/internal/i18n"
 	"github.com/Marcone-Santos1/argus/internal/status"
+	"github.com/Marcone-Santos1/argus/internal/usage"
 )
 
 const (
@@ -450,12 +451,12 @@ func (p *Panel) agentRows(a agent, num int, sel bool, now time.Time, w int) []st
 	case p.backgroundSpans(a) != nil:
 		left = p.backgroundSpans(a)
 	case ctx:
-		left = ctxSpans(in.Context)
+		left = ctxSpans(in)
 		ctx = false
 	}
 	var r2 []span
-	if ctx && in.Context >= 70 { // the reply took the line; a full context still shows
-		r2 = append(ctxSpans(in.Context), sp("  ", ""))
+	if ctx && ctxColorOf(in) != cQuiet { // the reply took the line; a heavy context still shows
+		r2 = append(ctxSpans(in), sp("  ", ""))
 	}
 	r2 = append(r2, p.cpuSpans(a.ID)...)
 	if a.Worktree != "" {
@@ -466,15 +467,49 @@ func (p *Panel) agentRows(a agent, num int, sel bool, now time.Time, w int) []st
 	return []string{first, second}
 }
 
-// ctxSpans is "ctx ▰▰▰▱▱ 56%": yellow from 70%, red from 90%.
-func ctxSpans(pct float64) []span {
-	color := ctxColor(pct)
+// ctxSpans is "ctx ▰▰▰▱▱ 207k": the bar is the share Claude Code reports,
+// the number the tokens every message sends again ("56%" when unknown).
+func ctxSpans(in usage.Info) []span {
+	color := ctxColorOf(in)
 	barColor := cFaint
 	if color != cQuiet {
 		barColor = color
 	}
-	on, off := cells(pct, 5)
-	return []span{sp("ctx ", cFaint), sp(on, barColor), sp(off, cFaint), sp(fmt.Sprintf(" %.0f%%", pct), color)}
+	on, off := cells(in.Context, 5)
+	return []span{sp("ctx ", cFaint), sp(on, barColor), sp(off, cFaint), sp(" "+ctxLabel(in), color)}
+}
+
+// Tokens in the context from which a session shows as heavy: every message
+// sends the whole conversation again, so its cost grows with them.
+const (
+	ctxWarnTokens  = 150_000
+	ctxAlertTokens = 250_000
+)
+
+// ctxColorOf colors a context reading by its tokens (yellow from 150k, red
+// from 250k), or by its share when the tokens are unknown.
+func ctxColorOf(in usage.Info) string {
+	if in.Tokens <= 0 {
+		return ctxColor(in.Context)
+	}
+	switch {
+	case in.Tokens >= ctxAlertTokens:
+		return cEnded
+	case in.Tokens >= ctxWarnTokens:
+		return cWorking
+	}
+	return cQuiet
+}
+
+// ctxLabel is "207k" (or "1.2M"), or "56%" when the tokens are unknown.
+func ctxLabel(in usage.Info) string {
+	switch {
+	case in.Tokens >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(in.Tokens)/1e6)
+	case in.Tokens > 0:
+		return fmt.Sprintf("%dk", (in.Tokens+500)/1000)
+	}
+	return fmt.Sprintf("%.0f%%", in.Context)
 }
 
 // cells is a small bar of n cells for a percentage.

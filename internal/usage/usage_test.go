@@ -19,8 +19,13 @@ func TestParse(t *testing.T) {
 	if in.SevenDay == nil || in.SevenDay.Resets.Year() != 2026 {
 		t.Fatalf("7d: %+v", in.SevenDay)
 	}
+	cw := `{"session_id":"t","context_window":{"context_window_size":1000000,"used_percentage":65,
+"current_usage":{"input_tokens":2,"output_tokens":271,"cache_creation_input_tokens":1678,"cache_read_input_tokens":256466}}}`
+	if in, _ := Parse([]byte(cw), time.Now()); in.Tokens != 258146 || in.Context != 65 {
+		t.Fatalf("tokens in the context = input + cache written + cache read: %+v", in)
+	}
 	in, ok = Parse([]byte(`{"session_id":"x"}`), time.Now())
-	if !ok || in.FiveHour != nil || in.Context != -1 {
+	if !ok || in.FiveHour != nil || in.Context != -1 || in.Tokens != 0 {
 		t.Fatalf("without limits (API key, or before the first reply): %+v", in)
 	}
 	if _, ok := Parse([]byte(`not json`), time.Now()); ok {

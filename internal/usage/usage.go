@@ -24,6 +24,7 @@ type Info struct {
 	FiveHour *Limit
 	SevenDay *Limit
 	Context  float64 // % of the context window in use; -1 = unknown
+	Tokens   int     // tokens in the context at the last reply; 0 = unknown
 	Model    string  // short model name: "opus-5.5"
 	At       time.Time
 }
@@ -66,6 +67,11 @@ func Parse(data []byte, at time.Time) (Info, bool) {
 	in.Model = ShortModel(js.Get("model.display_name").String())
 	if c := js.Get("context_window.used_percentage"); c.Exists() {
 		in.Context = c.Float()
+	}
+	// Claude Code's share is of the point where it compacts by itself, not of
+	// the window, so the token count is what tells how heavy a message is.
+	if cu := js.Get("context_window.current_usage"); cu.IsObject() {
+		in.Tokens = int(cu.Get("input_tokens").Int() + cu.Get("cache_creation_input_tokens").Int() + cu.Get("cache_read_input_tokens").Int())
 	}
 	return in, true
 }

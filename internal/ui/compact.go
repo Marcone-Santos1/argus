@@ -35,6 +35,10 @@ func (p *Panel) turnEnded(id string) {
 				p.finishHandoff(id)
 				return
 			}
+			if p.d.Config.HandoffAt > 0 {
+				p.autoHandoff(id)
+				return
+			}
 			p.autoCompact(id)
 		}
 	}()
@@ -138,8 +142,85 @@ func fillHandoff(tmpl, file, name string) string {
 	return strings.NewReplacer("{file}", file, "{name}", name).Replace(tmpl)
 }
 
+// autoResumeNote goes after handoff_resume when Argus started the handoff by
+// itself: the session was waiting for you, so the new one must wait too.
+const autoResumeNote = "Argus started this conversation by itself because the previous one grew too long. After loading the handoff, reply only with a short summary of where the work stopped and wait for my next message: do not start or continue any task."
+
+// shouldHandoff: a Claude session that finished a turn with more than
+// handoff_at tokens in its context, with a reading taken after its last
+// compact, and no handoff under way.
+func (p *Panel) shouldHandoff(a agent) bool {
+	at := p.d.Config.HandoffAt
+	if at <= 0 || a.Status != status.Done || !a.Asleep.IsZero() || p.bgAgents[a.ID] > 0 {
+		return false
+	}
+	if _, ok := p.handoffs[a.ID]; ok {
+		return false
+	}
+	if _, ok := p.isClaude(a); !ok {
+		return false
+	}
+	in, ok := p.usage[a.ID]
+	return ok && in.Tokens >= at && in.At.After(p.compacted[a.ID])
+}
+
+// autoHandoff continues a session that grew past handoff_at in a new
+// conversation. The one on screen only gets a notice, once, since you may be
+// reading or typing in it: C does it there.
+func (p *Panel) autoHandoff(id string) {
+	a := p.agentByID(id)
+	if a == nil {
+		return
+	}
+	if !p.shouldHandoff(*a) {
+		if in, ok := p.usage[id]; !ok || in.Tokens < p.d.Config.HandoffAt {
+			delete(p.handoffWarn, id)
+		}
+		return
+	}
+	p.handOver(*a, p.focusedOn(*a))
+}
+
+// handOver starts the handoff of a session past handoff_at, or only tells
+// you about it (once) when it is on screen.
+func (p *Panel) handOver(a agent, onScreen bool) {
+	k := p.usage[a.ID].Tokens / 1000
+	if onScreen {
+		if !p.handoffWarn[a.ID] {
+			p.handoffWarn[a.ID] = true
+			p.flash(i18n.T("msg.handoffSuggest", a.Name, k))
+		}
+		return
+	}
+	if p.startHandoff(a.ID, true) {
+		p.flash(i18n.T("msg.handoffAuto", a.Name, k))
+	}
+}
+
+// startHandoff types the handoff prompt into the session; finishHandoff
+// starts the new conversation when that turn ends.
+func (p *Panel) startHandoff(id string, auto bool) bool {
+	a := p.agentByID(id)
+	if a == nil {
+		return false
+	}
+	file := p.handoffFile(id)
+	_ = os.MkdirAll(filepath.Dir(file), 0o755)
+	_ = os.Remove(file) // an old one must not pass for this one
+	if err := p.typeInto(a.Pane, fillHandoff(p.d.Config.HandoffPrompt, file, a.Name)); err != nil {
+		p.flash(err.Error())
+		return false
+	}
+	p.handoffs[id] = file
+	if auto {
+		p.handoffAuto[id] = true
+	}
+	return true
+}
+
 // handoffSelected is C: the session writes its handoff; when that turn ends
-// a new conversation starts in its pane (finishHandoff). C again cancels.
+// a new conversation starts in its pane (finishHandoff). C again cancels,
+// also one Argus started by itself.
 func (p *Panel) handoffSelected() {
 	a := p.current()
 	if a == nil {
@@ -147,6 +228,7 @@ func (p *Panel) handoffSelected() {
 	}
 	if _, ok := p.handoffs[a.ID]; ok {
 		delete(p.handoffs, a.ID)
+		delete(p.handoffAuto, a.ID)
 		p.flash(i18n.T("msg.handoffCancel", a.Name))
 		return
 	}
@@ -160,27 +242,18 @@ func (p *Panel) handoffSelected() {
 	}
 	id, name := a.ID, a.Name
 	p.confirm(i18n.T("msg.handoffAsk", name), func() {
-		a := p.agentByID(id)
-		if a == nil {
-			return
+		if p.startHandoff(id, false) {
+			p.flash(i18n.T("msg.handoffWriting", name))
 		}
-		file := p.handoffFile(id)
-		_ = os.MkdirAll(filepath.Dir(file), 0o755)
-		_ = os.Remove(file) // an old one must not pass for this one
-		if err := p.typeInto(a.Pane, fillHandoff(p.d.Config.HandoffPrompt, file, name)); err != nil {
-			p.flash(err.Error())
-			return
-		}
-		p.handoffs[id] = file
-		p.flash(i18n.T("msg.handoffWriting", name))
 	})
 }
 
 // finishHandoff starts the new conversation in the session's own pane: same
 // place in the list, name, folder and code column.
 func (p *Panel) finishHandoff(id string) {
-	file := p.handoffs[id]
+	file, auto := p.handoffs[id], p.handoffAuto[id]
 	delete(p.handoffs, id)
+	delete(p.handoffAuto, id)
 	a := p.agentByID(id)
 	if a == nil {
 		return
@@ -196,6 +269,10 @@ func (p *Panel) finishHandoff(id string) {
 		}
 	}
 	p.firstPrompt = fillHandoff(p.d.Config.HandoffResume, file, a.Name)
+	if auto {
+		p.firstPrompt += " " + autoResumeNote
+	}
+	delete(p.handoffWarn, id)
 	env, cmd := p.launch(id, prof, nil)
 	p.firstPrompt = ""
 	args := append([]string{"respawn-pane", "-k", "-t", a.Pane, "-c", a.Dir}, env...)
