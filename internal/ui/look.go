@@ -401,7 +401,15 @@ func (p *Panel) viewListApp() []string {
 		}
 		field = []span{sp("⌕ ", aSoft), sp(p.listFilter+cursor, "")}
 	}
-	body = append(body, "", card(w, aCard, field, []span{sp("/", aFaint)}), "")
+	body = append(body, "")
+	mark(-1)
+	if p.browser != nil && w >= 24 {
+		body = append(body, card(w-browserBtnW, aCard, field, []span{sp("/", aFaint)})+browserButton())
+		mark(clickBrowser)
+	} else {
+		body = append(body, card(w, aCard, field, []span{sp("/", aFaint)}))
+	}
+	body = append(body, "")
 	mark(-1)
 
 	if len(p.agents) == 0 && p.listFilter == "" {

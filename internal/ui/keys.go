@@ -282,6 +282,8 @@ func (p *Panel) keyList(k string) {
 		p.toggleCode()
 	case "b":
 		p.toggleRail()
+	case "o":
+		p.showBrowser()
 	case "esc":
 		if p.listFilter != "" {
 			p.listFilter = ""

@@ -60,6 +60,10 @@ func (p Paths) ImageQuota() string { return filepath.Join(p.State, "_imgquota") 
 // _meter.<name> JSON file each.
 func (p Paths) Meters() string { return filepath.Join(p.State, "_meter.*") }
 
+// Browser keeps the id of Argus's session with the Playwright MCP server
+// (key o), so a restarted panel goes on with it.
+func (p Paths) Browser() string { return filepath.Join(p.State, "_browser") }
+
 // Opencode is where the opencode plugin writes each conversation's status.
 func (p Paths) Opencode() string { return filepath.Join(p.State, "_opencode") }
 

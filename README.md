@@ -87,6 +87,7 @@ go install github.com/Marcone-Santos1/argus/cmd/argus@latest                    
 | `t` | templates: start a saved session (folder, account and first message), or save the selected one |
 | `T` | choose the theme; moving previews it everywhere, Enter applies |
 | `b` | fold the list into a thin rail (and back) |
+| `o` | bring up the agents' browser (the Playwright MCP set in `browser_mcp`; also the ◎ next to the search) |
 | `[` `]` | move the session up or down the list |
 | `< >` | narrow / widen the list (or drag the border) |
 | `z` | zoom |
@@ -101,7 +102,7 @@ Mouse: click selects (a session shows on the right), double click enters; click 
 
 ## Configuration
 
-`~/.config/argus/config.toml` holds the project folders, profiles, per-folder profile rules, the session limit, which status changes notify you (`notify = ["waiting", "done"]`), the editor (`editor = "fresh"`), `hibernate_after` (`"0"` turns hibernation off), `compact_at` and `compact_focus` (when and how a long conversation is compacted), `handoff_prompt` and `handoff_resume` (what `C` asks for: a file by default, or a memory tool's handoff; `{handoff}` puts what the session wrote in the file, such as the handoff's id, into the new conversation), `handoff_at` (the tokens from which Argus does `C` by itself; it takes the place of `compact_at`) and `storm_rate`, the processes per minute that raise the footer's alarm (2000 by default, `-1` turns it off).
+`~/.config/argus/config.toml` holds the project folders, profiles, per-folder profile rules, the session limit, which status changes notify you (`notify = ["waiting", "done"]`), the editor (`editor = "fresh"`), `hibernate_after` (`"0"` turns hibernation off), `compact_at` and `compact_focus` (when and how a long conversation is compacted), `handoff_prompt` and `handoff_resume` (what `C` asks for: a file by default, or a memory tool's handoff; `{handoff}` puts what the session wrote in the file, such as the handoff's id, into the new conversation), `handoff_at` (the tokens from which Argus does `C` by itself; it takes the place of `compact_at`), `browser_mcp` (the address of a Playwright MCP server running over HTTP, such as `http://127.0.0.1:8931/mcp`: `o` brings up its browser, opening it through the server when it is closed and keeping it open while the panel runs) and `storm_rate`, the processes per minute that raise the footer's alarm (2000 by default, `-1` turns it off).
 
 Argus also watches the `remote-settings.json` a Claude Team or Enterprise organization pushes to each account and warns you (panel and notification) when it changes, naming what was set, such as `env.OTEL_LOG_USER_PROMPTS`.
 

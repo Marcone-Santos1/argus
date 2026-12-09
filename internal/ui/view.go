@@ -692,6 +692,7 @@ var helpKeys = []struct{ key, msg string }{
 	{"d", "help.diff"},
 	{"v", "help.overview"},
 	{"g", "help.timeline"},
+	{"o", "help.browser"},
 	{"< >", "help.width"},
 	{"click", "help.click"},
 	{"Esc", "help.hide"},

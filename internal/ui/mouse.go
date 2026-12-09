@@ -124,6 +124,10 @@ func (p *Panel) handleMouse(k string) {
 		p.clickTile(row, col)
 		return
 	}
+	if row >= 0 && row < len(p.rowTarget) && p.rowTarget[row] == clickBrowser {
+		p.clickBrowserRow(col)
+		return
+	}
 	if row < 0 || row >= len(p.rowTarget) || p.rowTarget[row] < 0 {
 		return
 	}

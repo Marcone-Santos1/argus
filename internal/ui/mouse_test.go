@@ -3,10 +3,12 @@ package ui
 import (
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Marcone-Santos1/argus/internal/history"
+	"github.com/Marcone-Santos1/argus/internal/i18n"
 )
 
 func TestParseMouse(t *testing.T) {
@@ -72,3 +74,54 @@ func TestClickTheList(t *testing.T) {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+
+// The ◎ at the right of the search field brings up the agents' browser; a
+// click on the field itself does not, and without browser_mcp there is no
+// button.
+func TestBrowserButton(t *testing.T) {
+	p := testPanel(t)
+	p.w, p.h = 40, 30
+	p.viewListApp()
+	for _, tg := range p.rowTarget {
+		if tg == clickBrowser {
+			t.Fatal("a button without browser_mcp")
+		}
+	}
+	p.handleKey("o")
+	if p.msg != i18n.T("msg.browserOff") {
+		t.Fatalf("o without browser_mcp: %q", p.msg)
+	}
+
+	p.d.Config.BrowserMCP = "http://127.0.0.1:1/mcp" // nothing listens there
+	p.browser = newBrowser(p.d)
+	lines := p.viewListApp()
+	row := -1
+	for r, tg := range p.rowTarget {
+		if tg == clickBrowser {
+			row = r
+		}
+	}
+	if row < 0 {
+		t.Fatal("no button line")
+	}
+	if s := stripANSI(lines[row]); !strings.HasSuffix(s, " ◎ o  ") || width(s) != p.w {
+		t.Fatalf("button line %q (%d columns)", s, width(s))
+	}
+	p.handleKey("mouse:click:" + itoa(row) + ":5")
+	if p.browserBusy {
+		t.Fatal("a click on the search field opened the browser")
+	}
+	p.handleKey("mouse:click:" + itoa(row) + ":" + itoa(p.w-4))
+	if !p.browserBusy {
+		t.Fatal("a click on ◎ did not open the browser")
+	}
+	select {
+	case f := <-p.asyncC:
+		f()
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer")
+	}
+	if p.browserBusy || p.msg != i18n.T("msg.browserNoServer", "http://127.0.0.1:1/mcp") {
+		t.Fatalf("busy %v, msg %q", p.browserBusy, p.msg)
+	}
+}

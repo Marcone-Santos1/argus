@@ -87,6 +87,7 @@ O `argus install` acrescenta um hook às configurações de cada agente, ao lado
 | `t` | modelos: abre uma sessão salva (pasta, conta e primeira mensagem), ou salva a selecionada |
 | `T` | escolhe o tema; mover mostra em tudo, Enter aplica |
 | `b` | recolhe a lista numa faixa fina (e volta) |
+| `o` | mostra o navegador dos agentes (o MCP do Playwright em `browser_mcp`; também o ◎ ao lado da busca) |
 | `[` `]` | sobe ou desce a sessão na lista |
 | `< >` | estreita / alarga a lista (ou arraste a borda) |
 | `z` | zoom |
@@ -101,7 +102,7 @@ Mouse: clique seleciona (a sessão aparece à direita), clique duplo entra; cliq
 
 ## Configuração
 
-`~/.config/argus/config.toml` guarda as pastas de projetos, os perfis, as regras de perfil por pasta, o limite de sessões, quais mudanças de estado notificam (`notify = ["waiting", "done"]`), o editor (`editor = "fresh"`), o `hibernate_after` (`"0"` desliga a hibernação), o `compact_at` e o `compact_focus` (quando e como uma conversa longa é compactada), o `handoff_prompt` e o `handoff_resume` (o que o `C` pede: um arquivo por padrão, ou o handoff de uma ferramenta de memória; o `{handoff}` leva para a conversa nova o que a sessão escreveu no arquivo, como o id do handoff), o `handoff_at` (a partir de quantos tokens o Argus faz o `C` sozinho; ocupa o lugar do `compact_at`) e o `storm_rate`, os processos por minuto que disparam o alarme do rodapé (2000 por padrão, `-1` desliga).
+`~/.config/argus/config.toml` guarda as pastas de projetos, os perfis, as regras de perfil por pasta, o limite de sessões, quais mudanças de estado notificam (`notify = ["waiting", "done"]`), o editor (`editor = "fresh"`), o `hibernate_after` (`"0"` desliga a hibernação), o `compact_at` e o `compact_focus` (quando e como uma conversa longa é compactada), o `handoff_prompt` e o `handoff_resume` (o que o `C` pede: um arquivo por padrão, ou o handoff de uma ferramenta de memória; o `{handoff}` leva para a conversa nova o que a sessão escreveu no arquivo, como o id do handoff), o `handoff_at` (a partir de quantos tokens o Argus faz o `C` sozinho; ocupa o lugar do `compact_at`), o `browser_mcp` (o endereço de um servidor MCP do Playwright rodando por HTTP, como `http://127.0.0.1:8931/mcp`: o `o` mostra o navegador dele, abrindo-o pelo servidor quando está fechado e mantendo-o aberto enquanto o painel roda) e o `storm_rate`, os processos por minuto que disparam o alarme do rodapé (2000 por padrão, `-1` desliga).
 
 O Argus vigia o `remote-settings.json` que uma organização Claude Team ou Enterprise envia para cada conta e avisa (no painel e por notificação) quando ele muda, dizendo o que foi definido, como `env.OTEL_LOG_USER_PROMPTS`.
 

@@ -18,6 +18,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"golang.org/x/term"
 
+	"github.com/Marcone-Santos1/argus/internal/browser"
 	"github.com/Marcone-Santos1/argus/internal/config"
 	"github.com/Marcone-Santos1/argus/internal/history"
 	"github.com/Marcone-Santos1/argus/internal/i18n"
@@ -112,6 +113,8 @@ type Panel struct {
 	answering    string            // session being answered (key y)
 
 	asyncC       chan func()            // results of background work, applied on the main loop
+	browser      *browser.Client        // the agents' browser (key o); nil when browser_mcp is not set
+	browserBusy  bool                   // a call to it is under way
 	git          map[string]gitState    // per folder
 	reply        map[string]string      // per session: start of Claude's last reply
 	usage        map[string]usage.Info  // per session: the status line's last report
@@ -190,7 +193,7 @@ type Panel struct {
 
 	w, h       int
 	widthDirty bool  // the panel was resized by hand; save the width on the next tick
-	rowTarget  []int // per screen line, what a click there selects (-1 = nothing)
+	rowTarget  []int // per screen line, what a click there selects (-1 = nothing, clickBrowser = the ◎ button)
 	lastClick  time.Time
 	lastRow    int
 	out        *bufio.Writer
@@ -235,7 +238,7 @@ func New(d Deps) *Panel {
 		h.AgyProfile = ps[0].Name
 	}
 	return &Panel{
-		d: d, prefs: config.LoadPrefs(d.Paths.Prefs()), hist: h,
+		d: d, prefs: config.LoadPrefs(d.Paths.Prefs()), hist: h, browser: newBrowser(d),
 		recentC: make(chan []history.Entry, 1), metrics: map[string]float64{},
 		asyncC: make(chan func(), 16), git: map[string]gitState{}, reply: map[string]string{},
 		usage: map[string]usage.Info{}, meters: map[string]usage.Meter{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, handoffAuto: map[string]bool{}, handoffWarn: map[string]bool{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, shells: map[string]int{}, sized: map[string]string{},
@@ -293,6 +296,8 @@ func (p *Panel) Run() error {
 			return err
 		}
 	}
+
+	defer p.releaseBrowser()
 
 	keys := make(chan string, 64)
 	go readKeys(keys)

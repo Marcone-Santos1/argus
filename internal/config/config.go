@@ -108,11 +108,14 @@ type Config struct {
 	// when on, it takes the place of CompactAt.
 	HandoffAt int `toml:"handoff_at"`
 	// Editor is the command the code column (key e) runs in a folder.
-	Editor    string     `toml:"editor"`
-	Notify    []string   `toml:"notify"`
-	Profiles  []Profile  `toml:"profile"`
-	Rules     []Rule     `toml:"rule"`
-	Templates []Template `toml:"template"`
+	Editor string `toml:"editor"`
+	// BrowserMCP is the HTTP address of a Playwright MCP server; o brings
+	// up its browser (empty: off).
+	BrowserMCP string     `toml:"browser_mcp"`
+	Notify     []string   `toml:"notify"`
+	Profiles   []Profile  `toml:"profile"`
+	Rules      []Rule     `toml:"rule"`
+	Templates  []Template `toml:"template"`
 }
 
 // Template is a session ready to start with one key (t): a folder, a
@@ -180,6 +183,13 @@ editor = "fresh"
 # macOS/desktop notifications when a session changes to these states
 # (waiting = waiting for you, done = finished). An empty list turns them off.
 notify = ["waiting", "done"]
+
+# o (or the ◎ next to the search field) brings up the browser of a Playwright
+# MCP server that runs over HTTP (npx @playwright/mcp --port 8931): the one
+# your agents drive, with their tabs and logins. When it is closed, Argus
+# opens it through the server and keeps it open while the panel runs. Empty
+# turns it off.
+# browser_mcp = "http://127.0.0.1:8931/mcp"
 
 # Profiles: a command plus its environment. The first one is the default.
 # "group" is shown as a short tag in the list (its first three letters),
