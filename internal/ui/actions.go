@@ -291,11 +291,22 @@ func (p *Panel) launch(id string, prof config.Profile, resume *history.Entry) (e
 	for k, v := range prof.Env {
 		env = append(env, "-e", k+"="+v)
 	}
+	// Since 2.1.339, Claude Code stops a conversation resumed on an account
+	// other than the one that started it ("This session belongs to another
+	// account") until someone picks Exit, Change login or a copy. Here the
+	// account is the user's choice (a, R, h, waking a hibernated session), so
+	// the conversation goes on in place, as before. A profile that sets the
+	// variable keeps its own value.
+	_, ownDialog := prof.Env[accountDialogEnv]
+	dialogOff := resume != nil && resume.Tool == history.Claude && !ownDialog
+	if dialogOff {
+		env = append(env, "-e", accountDialogEnv+"=1")
+	}
 	line := ""
 	unset := map[string]bool{}
 	for _, other := range p.d.Config.Profiles {
 		for k := range other.Env {
-			if _, mine := prof.Env[k]; !mine && !unset[k] {
+			if _, mine := prof.Env[k]; !mine && !unset[k] && !(dialogOff && k == accountDialogEnv) {
 				unset[k] = true
 				line += "unset " + k + "; "
 			}
@@ -318,6 +329,10 @@ func (p *Panel) launch(id string, prof config.Profile, resume *history.Entry) (e
 	}
 	return env, []string{shell, "-l", "-i", "-c", line}
 }
+
+// accountDialogEnv turns off Claude Code's question about resuming a
+// conversation on another account (see launch).
+const accountDialogEnv = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG"
 
 // shellQuote protects an argument for a shell command line.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

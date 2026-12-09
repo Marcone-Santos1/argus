@@ -20,7 +20,7 @@ With a dozen sessions across projects and accounts, the hard part stops being th
 **Keep every account in view**
 - Several profiles: two Claude accounts (`CLAUDE_CONFIG_DIR`), opencode, Antigravity, Gemini, Codex. Each session is colored by its account.
 - The footer shows each Claude account's 5-hour and 7-day usage, with a mark for how much of the window has passed and a warning when your pace runs out before the reset. For Antigravity it also shows when its image quota ran out and when it is back, and any spending a tool reports in a `_meter.<name>` file (for example a paid image API against its daily limit).
-- `a` moves a session to another account and keeps the conversation.
+- `a` moves a session to another account and keeps the conversation. Argus resumes Claude conversations with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so Claude Code (2.1.339 and later) doesn't stop to ask about continuing on an account other than the one that started it; set the variable in a profile's `env` to choose otherwise.
 
 **Get back to any conversation**
 - Past conversations of Claude Code and opencode, grouped by folder. `h` searches titles as you type and then the full text of every conversation. Enter resumes.

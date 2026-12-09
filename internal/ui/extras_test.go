@@ -41,6 +41,42 @@ func TestLaunchFirstPrompt(t *testing.T) {
 	}
 }
 
+func TestLaunchResumeSkipsAccountDialog(t *testing.T) {
+	p := testPanel(t)
+	work, _ := p.d.Config.Profile("work")
+	oc, _ := p.d.Config.Profile("opencode")
+	has := func(env []string, kv string) bool {
+		for i := 0; i+1 < len(env); i += 2 {
+			if env[i] == "-e" && env[i+1] == kv {
+				return true
+			}
+		}
+		return false
+	}
+	off := accountDialogEnv + "=1"
+	if env, _ := p.launch("a1", work, &history.Entry{Tool: history.Claude, ID: "abc"}); !has(env, off) {
+		t.Fatalf("a resumed Claude conversation goes on without the account question: %q", env)
+	}
+	if env, _ := p.launch("a2", work, nil); has(env, off) {
+		t.Fatal("a new conversation keeps Claude Code's default")
+	}
+	if env, _ := p.launch("a3", oc, &history.Entry{Tool: history.Opencode, ID: "ses_x"}); has(env, off) {
+		t.Fatal("opencode does not get Claude's variable")
+	}
+	// A profile's own value wins, and another profile setting it does not
+	// make the launch unset the one Argus adds.
+	p.d.Config.Profiles[1].Env = map[string]string{accountDialogEnv: "0"}
+	work, _ = p.d.Config.Profile("work")
+	if env, _ := p.launch("a4", work, &history.Entry{Tool: history.Claude, ID: "abc"}); has(env, off) || !has(env, accountDialogEnv+"=0") {
+		t.Fatalf("the profile's value: %q", env)
+	}
+	personal, _ := p.d.Config.Profile("personal")
+	env, cmd := p.launch("a5", personal, &history.Entry{Tool: history.Claude, ID: "abc"})
+	if !has(env, off) || strings.Contains(cmd[len(cmd)-1], "unset "+accountDialogEnv) {
+		t.Fatalf("kept on the other account: %q %q", env, cmd[len(cmd)-1])
+	}
+}
+
 func TestSessionExtrasFit(t *testing.T) {
 	p := testPanel(t)
 	now := time.Now()

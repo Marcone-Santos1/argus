@@ -20,7 +20,7 @@ Com uma dúzia de sessões entre projetos e contas, o difícil deixa de ser o c�
 **Todas as contas à vista**
 - Vários perfis: duas contas do Claude (`CLAUDE_CONFIG_DIR`), opencode, Gemini, Codex. Cada sessão tem a cor da sua conta.
 - O rodapé mostra o uso de 5 horas e de 7 dias de cada conta do Claude, com uma marca de quanto da janela já passou e um aviso quando o ritmo acaba antes de zerar.
-- `a` passa uma sessão para outra conta, mantendo a conversa.
+- `a` passa uma sessão para outra conta, mantendo a conversa. O Argus retoma conversas do Claude com `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, para o Claude Code (2.1.339 em diante) não parar perguntando se pode continuar numa conta diferente da que começou a conversa; defina a variável no `env` de um perfil para escolher outro comportamento.
 
 **Voltar a qualquer conversa**
 - Conversas antigas do Claude Code e do opencode, agrupadas por pasta. `h` busca pelo título enquanto você digita e depois pelo texto de todas as conversas. Enter retoma.
