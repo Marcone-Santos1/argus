@@ -94,7 +94,13 @@ func keepTail(tail, b []byte) []byte {
 	return tail
 }
 
+// pasteTagRe is how Claude Code (2.1.34x) stores a prompt that arrived as a
+// paste, such as the ones Argus types through tmux:
+// `<pasted_content id="bf0e">\nSave an ai-memory handoff…`.
+var pasteTagRe = regexp.MustCompile(`^<pasted_content id="[^"]*">\s*`)
+
 func skipped(text string, skip []string) bool {
+	text = pasteTagRe.ReplaceAllString(text, "")
 	for _, s := range skip {
 		if s != "" && strings.HasPrefix(text, s) {
 			return true

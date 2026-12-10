@@ -34,6 +34,8 @@ func TestUserMessages(t *testing.T) {
 		map[string]any{"type": "summary", "summary": "not a message"},
 		user("2026-12-10T13:08:55Z", "Agora estou no trabalho... sem pc", nil),
 		user("2026-12-10T13:10:00Z", "Save an ai-memory handoff (memory_handoff_begin) now", nil),
+		user("2026-12-10T13:10:30Z", "\n\n<pasted_content id=\"bf0e\">\nSave an ai-memory handoff (memory_handoff_begin) pasted\n</pasted_content id=\"bf0e\">", nil),
+		user("2026-12-10T13:10:40Z", "<pasted_content id=\"a01f\">\nmy own paste\n</pasted_content id=\"a01f\">", nil),
 		user("2026-12-10T13:11:00Z", "<command-name>/compact</command-name>", nil),
 		user("2026-12-10T13:12:00Z", "skill text", map[string]any{"isMeta": true}),
 		map[string]any{"type": "user", "timestamp": "2026-12-10T13:13:00Z", "message": map[string]any{"content": []any{map[string]any{"type": "tool_result", "content": "ls output"}}}},
@@ -59,6 +61,7 @@ func TestUserMessages(t *testing.T) {
 	}
 	want := []string{
 		"Agora estou no trabalho... sem pc",
+		"<pasted_content id=\"a01f\">\nmy own paste\n</pasted_content id=\"a01f\">",
 		"Onde: Title, Gallery (note: not on the map)",
 		"Porra.. já falei que estou fora de casa...",
 		"look at this screenshot\n[with images]",
@@ -66,11 +69,11 @@ func TestUserMessages(t *testing.T) {
 	if strings.Join(texts, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q\nwant %q", texts, want)
 	}
-	if !got[1].Answer || got[0].Answer {
+	if !got[2].Answer || got[0].Answer || got[1].Answer {
 		t.Fatal("answers are marked")
 	}
-	if !got[2].At.Equal(time.Date(2026, 12, 10, 14, 5, 3, 746e6, time.UTC)) || !got[3].At.Equal(time.Date(2026, 12, 10, 14, 6, 0, 0, time.UTC)) {
-		t.Fatalf("times: %v %v", got[2].At, got[3].At)
+	if !got[3].At.Equal(time.Date(2026, 12, 10, 14, 5, 3, 746e6, time.UTC)) || !got[4].At.Equal(time.Date(2026, 12, 10, 14, 6, 0, 0, time.UTC)) {
+		t.Fatalf("times: %v %v", got[3].At, got[4].At)
 	}
 	if UserMessages(filepath.Join(t.TempDir(), "none"), since, nil) != nil {
 		t.Fatal("no transcript, no messages")
