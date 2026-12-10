@@ -107,6 +107,10 @@ type Config struct {
 	// a turn ends with more than this many tokens in its context (0 = off);
 	// when on, it takes the place of CompactAt.
 	HandoffAt int `toml:"handoff_at"`
+	// HandoffMessages: the new conversation also gets the user's own
+	// messages of the session's last this-many hours, copied from the
+	// transcripts (0 = off; default 24).
+	HandoffMessages int `toml:"handoff_messages"`
 	// Editor is the command the code column (key e) runs in a folder.
 	Editor string `toml:"editor"`
 	// BrowserMCP is the HTTP address of a Playwright MCP server; o brings
@@ -130,7 +134,7 @@ type Template struct {
 
 const (
 	DefaultCompactFocus  = "keep the goal of the task, the decisions made, the files changed, what works, what is missing and the next step"
-	DefaultHandoffPrompt = "Write a handoff to {file} for whoever continues this work in a new conversation: the goal, the decisions made, the files changed, what works, what is missing and the next step. Only write the file."
+	DefaultHandoffPrompt = "Write a handoff to {file} for whoever continues this work in a new conversation. Start with the user's situation now (where they are, what they cannot do at the moment) and the rules they gave, then the goal, the decisions made, the files changed, what works, what is missing and the next step. Check each pending item against the code and the project's task list before listing it, and leave out what is already done. Only write the file."
 	DefaultHandoffResume = "Continue the work described in {file}. Read it first."
 )
 
@@ -166,8 +170,14 @@ compact_focus = "keep the goal of the task, the decisions made, the files change
 # instead. For example:
 #   handoff_prompt = "Save an ai-memory handoff (memory_handoff_begin) with the goal, decisions, files changed, what works, what is missing and the next step. Then write to {file} only its handoff_id and the workspace and project you saved it in."
 #   handoff_resume = "Continue the work from the ai-memory handoff {handoff}: claim it with memory_handoff_accept using that handoff_id, workspace and project. If it answers consumed_by_hook, it is the handoff already in your context."
-handoff_prompt = "Write a handoff to {file} for whoever continues this work in a new conversation: the goal, the decisions made, the files changed, what works, what is missing and the next step. Only write the file."
+handoff_prompt = "Write a handoff to {file} for whoever continues this work in a new conversation. Start with the user's situation now (where they are, what they cannot do at the moment) and the rules they gave, then the goal, the decisions made, the files changed, what works, what is missing and the next step. Check each pending item against the code and the project's task list before listing it, and leave out what is already done. Only write the file."
 handoff_resume = "Continue the work described in {file}. Read it first."
+
+# A handoff is a summary, and in a chain of them what you said about where
+# you are, what you cannot do now and the rules you gave fades out. So the
+# new conversation also reads your own messages of the session's last this
+# many hours, copied from the transcripts (long ones cut). 0 turns it off.
+handoff_messages = 24
 
 # A Claude session whose turn ends with more than this many tokens in its
 # context continues in a new conversation by itself (as C does) while you are
@@ -354,6 +364,12 @@ func Parse(data, home string) (*Config, error) {
 	}
 	if c.HandoffAt < 0 {
 		c.HandoffAt = 0
+	}
+	if !md.IsDefined("handoff_messages") {
+		c.HandoffMessages = 24
+	}
+	if c.HandoffMessages < 0 {
+		c.HandoffMessages = 0
 	}
 	if c.HandoffPrompt == "" || c.HandoffResume == "" {
 		c.HandoffPrompt, c.HandoffResume = DefaultHandoffPrompt, DefaultHandoffResume

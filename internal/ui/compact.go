@@ -189,7 +189,7 @@ func inlineHandoff(file string) string {
 
 // autoResumeNote goes after handoff_resume when Argus started the handoff by
 // itself: the session was waiting for you, so the new one must wait too.
-const autoResumeNote = "Argus started this conversation by itself because the previous one grew too long. After loading the handoff, reply only with a short summary of where the work stopped and wait for my next message: do not start or continue any task."
+const autoResumeNote = "Argus started this conversation by itself because the previous one grew too long. After loading the handoff, reply only with a short summary that starts with the user's situation now and the rules in force, then where the work stopped, and wait for my next message: do not start or continue any task."
 
 // shouldHandoff: a Claude session that finished a turn with more than
 // handoff_at tokens in its context, with a reading taken after its last
@@ -314,6 +314,9 @@ func (p *Panel) finishHandoff(id string) {
 		}
 	}
 	p.firstPrompt = fillHandoff(p.d.Config.HandoffResume, file, a.Name, inlineHandoff(file))
+	if page := p.carryMessages(*a, prof, time.Now()); page != "" {
+		p.firstPrompt += " " + strings.ReplaceAll(messagesNote, "{file}", page)
+	}
 	if auto {
 		p.firstPrompt += " " + autoResumeNote
 	}

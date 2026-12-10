@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -240,5 +241,49 @@ func TestHandOverOnScreenOnlyWarns(t *testing.T) {
 	p.autoHandoff("a1")
 	if p.handoffWarn["a1"] {
 		t.Fatal("back under handoff_at: the notice can come again")
+	}
+}
+
+// The new conversation also gets the user's own words: those of the
+// conversation ending now plus the ones carried from earlier handoffs,
+// without the prompts Argus typed.
+func TestCarryMessages(t *testing.T) {
+	p := testPanel(t)
+	prof, _ := p.d.Config.Profile("personal")
+	now := time.Now()
+	write := func(session string, lines ...string) {
+		dir := filepath.Join(p.d.Paths.Home, ".claude", "projects", "-p-api")
+		_ = os.MkdirAll(dir, 0o755)
+		_ = os.WriteFile(filepath.Join(dir, session+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	}
+	msg := func(ago time.Duration, text string) string {
+		b, _ := json.Marshal(map[string]any{"type": "user", "timestamp": now.Add(-ago).UTC().Format(time.RFC3339Nano),
+			"origin": map[string]string{"kind": "human"}, "message": map[string]any{"content": text}})
+		return string(b)
+	}
+	write("11111111-1111-1111-1111-111111111111",
+		msg(30*time.Hour, "last week's plan"),
+		msg(3*time.Hour, "I'm at work today: no PC"),
+		msg(2*time.Hour, "Write a handoff to /tmp/x.md for whoever continues"))
+	a := agent{ID: "a1", Name: "api", Profile: "personal", Session: "11111111-1111-1111-1111-111111111111"}
+	page := p.carryMessages(a, prof, now)
+	b, _ := os.ReadFile(page)
+	if page == "" || !strings.Contains(string(b), "I'm at work today: no PC") || strings.Contains(string(b), "last week") || strings.Contains(string(b), "Write a handoff") {
+		t.Fatalf("this conversation's messages, within the hours, without Argus's prompt:\n%s", b)
+	}
+	// The next conversation hands over: the earlier words come along.
+	write("22222222-2222-2222-2222-222222222222", msg(time.Hour, "back home, the PC is on"))
+	a.Session = "22222222-2222-2222-2222-222222222222"
+	b, _ = os.ReadFile(p.carryMessages(a, prof, now))
+	s := string(b)
+	if i, j := strings.Index(s, "at work"), strings.Index(s, "back home"); i < 0 || j < i {
+		t.Fatalf("carried, oldest first:\n%s", s)
+	}
+	p.d.Config.HandoffMessages = 0
+	if p.carryMessages(a, prof, now) != "" {
+		t.Fatal("handoff_messages = 0 turns it off")
+	}
+	if _, err := os.Stat(page); err == nil {
+		t.Fatal("and removes what was carried")
 	}
 }
