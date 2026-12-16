@@ -662,6 +662,7 @@ func (p *Panel) respawn(target agent, prof config.Profile) bool {
 	cur, _ := p.profileOf(target.Profile)
 	resume := &history.Entry{Tool: cur.Label(), ID: target.Session}
 	env, cmd := p.launch(target.ID, prof, resume)
+	cmd = p.withTasks(cmd, target)
 	args := append([]string{"respawn-pane", "-k", "-t", target.Pane, "-c", target.Dir}, env...)
 	if _, err := p.d.Tmux.Run(append(args, cmd...)...); err != nil {
 		p.flash(err.Error())

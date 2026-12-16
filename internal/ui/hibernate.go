@@ -17,8 +17,8 @@ import (
 const stAsleep = "asleep"
 
 // canHibernate: a finished Claude session not in sight, untouched for the
-// configured time, with nothing running behind it and a conversation to
-// resume.
+// configured time, with nothing running behind it, no scheduled job still
+// due (they die with the process) and a conversation to resume.
 func (p *Panel) canHibernate(a agent, now time.Time, after time.Duration) bool {
 	if after <= 0 || !a.Asleep.IsZero() || a.Displayed || a.Since.IsZero() || now.Sub(a.Since) < after {
 		return false
@@ -33,7 +33,10 @@ func (p *Panel) canHibernate(a agent, now time.Time, after time.Duration) bool {
 		return false
 	}
 	prof, ok := p.profileOf(a.Profile)
-	return ok && prof.Label() == history.Claude
+	if !ok || prof.Label() != history.Claude {
+		return false
+	}
+	return len(p.pendingTasks(a, now)) == 0 // last: it may read the transcript
 }
 
 // hibernateIdle runs on the tick: it only compares times, and calls tmux
@@ -90,6 +93,7 @@ func (p *Panel) wake(a *agent) bool {
 	}
 	_ = status.Write(p.d.Paths.Status(a.ID), status.Idle)
 	env, cmd := p.launch(a.ID, prof, &history.Entry{Tool: history.Claude, ID: a.Session})
+	cmd = p.withTasks(cmd, *a)
 	args := append([]string{"respawn-pane", "-k", "-t", a.Pane, "-c", a.Dir}, env...)
 	if _, err := p.d.Tmux.Run(append(args, cmd...)...); err != nil {
 		p.flash(err.Error())
@@ -119,14 +123,7 @@ func (p *Panel) backgroundAgents(a agent) int {
 	if !ok || prof.Label() != history.Claude || a.Session == "" {
 		return 0
 	}
-	path, ok := p.transcripts[a.Session]
-	if !ok { // found once per conversation: the glob reads every project folder
-		path = history.TranscriptPath(filepath.Join(prof.ClaudeConfigDir(p.d.Paths.Home), "projects"), a.Session)
-		if path != "" {
-			p.transcripts[a.Session] = path
-		}
-	}
-	return history.BackgroundAgentsOf(path, time.Now())
+	return history.BackgroundAgentsOf(p.transcriptOf(a), time.Now())
 }
 
 // bgCheck re-reads, every 10 s, the sessions held working by background

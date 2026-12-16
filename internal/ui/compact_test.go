@@ -159,12 +159,19 @@ func TestHandoffWithRealTmux(t *testing.T) {
 	}
 	pn.handoffs[id] = file
 	_ = os.WriteFile(file, []byte("goal: x\n"), 0o644)
+	// The conversation scheduled a post: the new one is told to recreate it.
+	pn.agents[0].Session = "conv-cron"
+	writeCron(t, home, "conv-cron", "37 16 16 12 *", "post comment 4", time.Now().Add(time.Hour))
 	pn.finishHandoff(id)
 	time.Sleep(500 * time.Millisecond)
 	b, _ := os.ReadFile(logf)
 	if !strings.Contains(string(b), "args:Continue the work described in "+file) {
 		t.Fatalf("new conversation with the resume text:\n%s", b)
 	}
+	if tasks := filepath.Join(p.State, "_handoff", id+".tasks.json"); !strings.Contains(string(b), "Read "+tasks+" and recreate each one with CronCreate") {
+		t.Fatalf("the scheduled job is carried:\n%s", b)
+	}
+	pn.agents[0].Session = ""
 	if len(pn.agents) != 1 || pn.agents[0].ID != id || pn.agents[0].Pane != pane {
 		t.Fatalf("same session, same pane: %+v", pn.agents)
 	}

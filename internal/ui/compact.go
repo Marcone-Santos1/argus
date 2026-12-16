@@ -317,6 +317,9 @@ func (p *Panel) finishHandoff(id string) {
 	if page := p.carryMessages(*a, prof, time.Now()); page != "" {
 		p.firstPrompt += " " + strings.ReplaceAll(messagesNote, "{file}", page)
 	}
+	if note := p.carryTasks(*a, time.Now(), tasksNote); note != "" {
+		p.firstPrompt += " " + note
+	}
 	if auto {
 		p.firstPrompt += " " + autoResumeNote
 	}

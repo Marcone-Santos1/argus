@@ -128,11 +128,12 @@ type Panel struct {
 	handoffWarn  map[string]bool        // sessions on screen already told they passed handoff_at
 	compacted    map[string]time.Time   // when each session was last sent /compact
 	bgTick       int
-	transcripts  map[string]string  // conversation id -> transcript path
-	shells       map[string]int     // per session: commands still running in the background
-	sized        map[string]string  // hidden session pane -> size its window was given
-	res          map[string]sessRes // per session: CPU and memory of its processes
-	cpuPrev      map[int]uint64     // CPU time per process at the last reading
+	transcripts  map[string]string   // conversation id -> transcript path
+	taskReads    map[string]taskRead // transcript path -> its scheduled jobs, as last read
+	shells       map[string]int      // per session: commands still running in the background
+	sized        map[string]string   // hidden session pane -> size its window was given
+	res          map[string]sessRes  // per session: CPU and memory of its processes
+	cpuPrev      map[int]uint64      // CPU time per process at the last reading
 	cpuPrevAt    time.Time
 	cpuSeries    map[string][]float64 // per session: CPU readings of the last minute
 	ovSel        int                  // overview: selected tile
@@ -241,7 +242,7 @@ func New(d Deps) *Panel {
 		d: d, prefs: config.LoadPrefs(d.Paths.Prefs()), hist: h, browser: newBrowser(d),
 		recentC: make(chan []history.Entry, 1), metrics: map[string]float64{},
 		asyncC: make(chan func(), 16), git: map[string]gitState{}, reply: map[string]string{},
-		usage: map[string]usage.Info{}, meters: map[string]usage.Meter{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, handoffAuto: map[string]bool{}, handoffWarn: map[string]bool{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, shells: map[string]int{}, sized: map[string]string{},
+		usage: map[string]usage.Info{}, meters: map[string]usage.Meter{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, handoffAuto: map[string]bool{}, handoffWarn: map[string]bool{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, taskReads: map[string]taskRead{}, shells: map[string]int{}, sized: map[string]string{},
 		res: map[string]sessRes{}, cpuPrev: map[int]uint64{}, cpuSeries: map[string][]float64{},
 		screens: map[string][]string{},
 		prompts: map[string]prompt{}, expanded: map[string]bool{}, editors: map[string]string{}, lastEdit: map[string]string{}, codeOpen: map[string]bool{}, themeFiles: map[string]themeFile{}, titleOf: map[string]string{}, captureC: make(chan string, 8),
