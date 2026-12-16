@@ -143,6 +143,7 @@ type Panel struct {
 	tplFrom      string // session to save as a template (t)
 	tplSel       int
 	firstPrompt  string // first message of the next session started (templates)
+	firstName    string // display name of the next Claude conversation started (claude --name)
 	searchCancel func()
 	searching    bool
 	contentHits  map[string]string // history search: conversation key -> snippet

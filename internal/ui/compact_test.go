@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Marcone-Santos1/argus/internal/config"
+	"github.com/Marcone-Santos1/argus/internal/history"
 	"github.com/Marcone-Santos1/argus/internal/paths"
 	"github.com/Marcone-Santos1/argus/internal/status"
 	"github.com/Marcone-Santos1/argus/internal/usage"
@@ -148,8 +149,8 @@ func TestHandoffWithRealTmux(t *testing.T) {
 	fn()
 	time.Sleep(800 * time.Millisecond)
 	file := pn.handoffs[id]
-	if b, _ := os.ReadFile(logf); !strings.Contains(string(b), "typed:Write a handoff to "+file) {
-		t.Fatalf("handoff text typed into the session:\n%s", b)
+	if b, _ := os.ReadFile(logf); !strings.Contains(string(b), "typed:Write a handoff to "+file) || !strings.Contains(string(b), `Also write in `+file+`, on a line of its own, "title: "`) {
+		t.Fatalf("handoff text typed into the session, with the title line asked:\n%s", b)
 	}
 
 	// The turn ends without the file: nothing restarts.
@@ -158,15 +159,15 @@ func TestHandoffWithRealTmux(t *testing.T) {
 		t.Fatalf("missing file reported: %q", pn.msg)
 	}
 	pn.handoffs[id] = file
-	_ = os.WriteFile(file, []byte("goal: x\n"), 0o644)
+	_ = os.WriteFile(file, []byte("goal: x\ntitle: Velvet: karma no Reddit\n"), 0o644)
 	// The conversation scheduled a post: the new one is told to recreate it.
 	pn.agents[0].Session = "conv-cron"
 	writeCron(t, home, "conv-cron", "37 16 16 12 *", "post comment 4", time.Now().Add(time.Hour))
 	pn.finishHandoff(id)
 	time.Sleep(500 * time.Millisecond)
 	b, _ := os.ReadFile(logf)
-	if !strings.Contains(string(b), "args:Continue the work described in "+file) {
-		t.Fatalf("new conversation with the resume text:\n%s", b)
+	if !strings.Contains(string(b), "args:--name Velvet: karma no Reddit Continue the work described in "+file) {
+		t.Fatalf("new conversation named after the handoff's title, with the resume text:\n%s", b)
 	}
 	if tasks := filepath.Join(p.State, "_handoff", id+".tasks.json"); !strings.Contains(string(b), "read "+tasks+" and recreate each item listed there") {
 		t.Fatalf("the scheduled job is carried:\n%s", b)
@@ -292,5 +293,61 @@ func TestCarryMessages(t *testing.T) {
 	}
 	if _, err := os.Stat(page); err == nil {
 		t.Fatal("and removes what was carried")
+	}
+}
+
+// The title the old session wrote names the new conversation: one line,
+// no quotes, capped; it stays out of the inline handoff text.
+func TestHandoffTitle(t *testing.T) {
+	dir := t.TempDir()
+	write := func(body string) string {
+		f := filepath.Join(dir, "h.md")
+		_ = os.WriteFile(f, []byte(body), 0o644)
+		return f
+	}
+	for _, c := range []struct{ body, want string }{
+		{"handoff_id=01a2 workspace=default project=velvet\ntitle: Velvet: karma no Reddit\n", "Velvet: karma no Reddit"},
+		{"Title:   \"Argus — nomes no handoff\"  \n", "Argus — nomes no handoff"},
+		{"# Handoff\n\ntitle: `Plane`\ntitle: second\n", "Plane"},
+		{"subtitle: no\nhandoff_id=1\n", ""},
+		{"title: " + strings.Repeat("palavra ", 20), strings.TrimSpace(strings.Repeat("palavra ", 8)[:59]) + "…"},
+	} {
+		if got := handoffTitle(write(c.body)); got != c.want {
+			t.Errorf("%q: %q, want %q", c.body, got, c.want)
+		}
+	}
+	if handoffTitle(filepath.Join(dir, "none")) != "" {
+		t.Fatal("no file, no title")
+	}
+	f := write("handoff_id=01a2 workspace=default project=velvet\ntitle: Velvet: karma no Reddit\n")
+	if got := inlineHandoff(f); got != "handoff_id=01a2 workspace=default project=velvet" {
+		t.Fatalf("inline text without the title: %q", got)
+	}
+}
+
+// --name goes only to a new Claude conversation, and only once.
+func TestLaunchName(t *testing.T) {
+	p := testPanel(t)
+	claude, _ := p.profileOf("personal")
+	p.firstName, p.firstPrompt = "Velvet: karma no Reddit", "Continue"
+	_, cmd := p.launch("a1", claude, nil)
+	if !strings.Contains(cmd[4], " --name 'Velvet: karma no Reddit' 'Continue'") {
+		t.Fatalf("new Claude conversation named: %s", cmd[4])
+	}
+	if p.firstName != "" {
+		t.Fatal("used once")
+	}
+	if _, cmd = p.launch("a1", claude, nil); strings.Contains(cmd[4], "--name") {
+		t.Fatalf("the next one is not: %s", cmd[4])
+	}
+	p.firstName = "x"
+	if _, cmd = p.launch("a1", claude, &history.Entry{Tool: history.Claude, ID: "conv-1"}); strings.Contains(cmd[4], "--name") {
+		t.Fatalf("a resumed conversation keeps its name: %s", cmd[4])
+	}
+	if oc, ok := p.profileOf("opencode"); ok {
+		p.firstName = "x"
+		if _, cmd = p.launch("a2", oc, nil); strings.Contains(cmd[4], "--name") {
+			t.Fatalf("other programs: no --name: %s", cmd[4])
+		}
 	}
 }

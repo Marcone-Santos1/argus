@@ -174,17 +174,76 @@ func (p *Panel) keepScreen(pane, id string) string {
 // first message: it is meant for an id, not for a whole handoff.
 const maxInlineHandoff = 1000
 
-// inlineHandoff is the handoff file's text on one line, capped.
+// inlineHandoff is the handoff file's text on one line, capped, without
+// its title line (that one names the conversation instead).
 func inlineHandoff(file string) string {
 	b, err := os.ReadFile(file)
 	if err != nil {
 		return ""
 	}
-	s := strings.Join(strings.Fields(string(b)), " ")
+	var keep []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if _, ok := titleLine(l); !ok {
+			keep = append(keep, l)
+		}
+	}
+	s := strings.Join(strings.Fields(strings.Join(keep, "\n")), " ")
 	if len(s) > maxInlineHandoff {
 		s = strings.ToValidUTF8(s[:maxInlineHandoff], "")
 	}
 	return s
+}
+
+// ---------- the new conversation's name ----------
+//
+// Claude Code names a conversation once, from its first message, and keeps
+// that name. After a handoff the first message is the resume text, so every
+// session ended up as "<project> session handoff" however long it worked
+// after. The session that writes the handoff knows what it is doing now:
+// it also writes a title line in the handoff file, and the new
+// conversation starts with claude --name <title>.
+
+// titleNote goes after handoff_prompt when the prompt writes to {file}.
+const titleNote = "Also write in {file}, on a line of its own, \"title: \" followed by a short name for what this session is working on now (2 to 6 words, in the language the user writes in, no quotes): it names the next conversation."
+
+// titleMax caps the name (in characters): the list shows about 30.
+const titleMax = 60
+
+// titleLine reads a "title: ..." line.
+func titleLine(l string) (string, bool) {
+	l = strings.TrimSpace(l)
+	if len(l) < 6 || !strings.EqualFold(l[:6], "title:") {
+		return "", false
+	}
+	return l[6:], true
+}
+
+// handoffTitle is the title the old session wrote in its handoff file, on
+// one line, without quotes or control characters, capped ("" when none).
+func handoffTitle(file string) string {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		t, ok := titleLine(l)
+		if !ok {
+			continue
+		}
+		t = strings.Map(func(r rune) rune {
+			if r < ' ' || r == 0x7f {
+				return ' '
+			}
+			return r
+		}, t)
+		t = strings.Join(strings.Fields(t), " ")
+		t = strings.Trim(t, "\"'`“”‘’ ")
+		if r := []rune(t); len(r) > titleMax {
+			t = strings.TrimSpace(string(r[:titleMax-1])) + "…"
+		}
+		return t
+	}
+	return ""
 }
 
 // autoResumeNote goes after handoff_resume when Argus started the handoff by
@@ -252,7 +311,11 @@ func (p *Panel) startHandoff(id string, auto bool) bool {
 	file := p.handoffFile(id)
 	_ = os.MkdirAll(filepath.Dir(file), 0o755)
 	_ = os.Remove(file) // an old one must not pass for this one
-	if err := p.typeInto(a.Pane, fillHandoff(p.d.Config.HandoffPrompt, file, a.Name, "")); err != nil {
+	prompt := p.d.Config.HandoffPrompt
+	if strings.Contains(prompt, "{file}") {
+		prompt += " " + titleNote
+	}
+	if err := p.typeInto(a.Pane, fillHandoff(prompt, file, a.Name, "")); err != nil {
 		p.flash(err.Error())
 		return false
 	}
@@ -324,8 +387,9 @@ func (p *Panel) finishHandoff(id string) {
 		p.firstPrompt += " " + autoResumeNote
 	}
 	delete(p.handoffWarn, id)
+	p.firstName = handoffTitle(file)
 	env, cmd := p.launch(id, prof, nil)
-	p.firstPrompt = ""
+	p.firstPrompt, p.firstName = "", ""
 	cmd[len(cmd)-1] = p.keepScreen(a.Pane, id) + cmd[len(cmd)-1]
 	args := append([]string{"respawn-pane", "-k", "-t", a.Pane, "-c", a.Dir}, env...)
 	if _, err := p.d.Tmux.Run(append(args, cmd...)...); err != nil {

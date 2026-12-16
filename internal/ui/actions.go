@@ -313,6 +313,10 @@ func (p *Panel) launch(id string, prof config.Profile, resume *history.Entry) (e
 		}
 	}
 	line += "exec " + prof.Command
+	if p.firstName != "" && resume == nil && prof.Label() == history.Claude {
+		line += " --name " + shellQuote(p.firstName)
+	}
+	p.firstName = ""
 	if resume != nil {
 		for _, a := range history.ResumeArgs(resume.Tool, resume.ID) {
 			line += " " + shellQuote(a)
