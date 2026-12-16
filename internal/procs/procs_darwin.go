@@ -50,7 +50,19 @@ func list() ([]Proc, error) {
 		for i := 0; i < n; i++ {
 			b[i] = byte(c[i])
 		}
-		out = append(out, Proc{PID: int(k.Proc.P_pid), PPID: int(k.Eproc.Ppid), Comm: string(b)})
+		st := k.Proc.P_starttime
+		out = append(out, Proc{PID: int(k.Proc.P_pid), PPID: int(k.Eproc.Ppid), Comm: string(b),
+			Start: int64(st.Sec)*1_000_000 + int64(st.Usec)})
 	}
 	return out, nil
+}
+
+// args reads a process's arguments (kern.procargs2: argc, the executable's
+// path, padding, then argv, all NUL-ended).
+func args(pid int) ([]string, error) {
+	b, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return nil, err
+	}
+	return parseProcArgs(b), nil
 }
