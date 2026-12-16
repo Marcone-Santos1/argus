@@ -69,13 +69,20 @@ func TestCarryTasks(t *testing.T) {
 	writeCron(t, p.d.Paths.Home, "conv-2", "47 10 16 12 *", prompt, now.Add(2*time.Hour))
 	note := p.carryTasks(a, now, tasksNote)
 	file := filepath.Join(p.d.Paths.State, "_handoff", "a1.tasks.json")
-	if !strings.Contains(note, "Read "+file+" and recreate each one with CronCreate") {
+	if !strings.Contains(note, "read "+file+" and recreate each item") {
 		t.Fatalf("note names the file: %q", note)
 	}
-	var got []history.Task
+	var got struct {
+		CronJobs []history.Task `json:"cron_jobs"`
+		Wakeup   any            `json:"wakeup"`
+		Monitors any            `json:"monitors"`
+	}
 	b, _ := os.ReadFile(file)
-	if err := json.Unmarshal(b, &got); err != nil || len(got) != 1 || got[0].Prompt != prompt || got[0].Cron != "47 10 16 12 *" || got[0].Recurring {
+	if err := json.Unmarshal(b, &got); err != nil || len(got.CronJobs) != 1 || got.CronJobs[0].Prompt != prompt || got.CronJobs[0].Cron != "47 10 16 12 *" || got.CronJobs[0].Recurring {
 		t.Fatalf("the job, exactly (%v):\n%s", err, b)
+	}
+	if got.Wakeup != nil || got.Monitors != nil {
+		t.Fatalf("nothing else listed:\n%s", b)
 	}
 	cmd := p.withTasks([]string{"/bin/zsh", "-l", "-i", "-c", "exec claude '--resume' 'conv-2'"}, a)
 	if want := "exec claude '--resume' 'conv-2' " + shellQuote(strings.ReplaceAll(resumeTasksNote, "{file}", file)); cmd[4] != want {
@@ -91,5 +98,46 @@ func TestCarryTasks(t *testing.T) {
 	cmd = p.withTasks([]string{"sh", "-c", "exec opencode --session x"}, agent{ID: "a2", Profile: "opencode", Session: "x"})
 	if cmd[2] != "exec opencode --session x" {
 		t.Fatalf("other programs: unchanged: %q", cmd[2])
+	}
+}
+
+// A /loop's wakeup and the monitors go to the next process as the tools'
+// own input, with the time left counted when the file is written.
+func TestCarryWakeupAndMonitors(t *testing.T) {
+	now := time.Now()
+	j := history.Jobs{
+		Wakeup: &history.Wakeup{Prompt: "<<autonomous-loop-dynamic>>", Reason: "watching CI", At: now.Add(1199500 * time.Millisecond)},
+		Monitors: []history.Monitor{
+			{Command: "tail -f app.log | grep --line-buffered ERROR", Description: "errors in app.log", Started: now.Add(-10 * time.Minute), Timeout: 30 * time.Minute},
+			{WS: json.RawMessage(`{"url":"wss://events.example/stream"}`), Description: "deploy events", Started: now.Add(-4*time.Minute - 59500*time.Millisecond), Timeout: 5 * time.Minute},
+		},
+	}
+	b, err := carryJSON(carryOf(j, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	_ = json.Unmarshal(b, &got)
+	w := got["wakeup"].(map[string]any)["input"].(map[string]any)
+	if w["delaySeconds"] != 1200.0 || w["prompt"] != "<<autonomous-loop-dynamic>>" || w["reason"] != "watching CI" || w["noop"] != false {
+		t.Fatalf("wakeup input with the delay left:\n%s", b)
+	}
+	ms := got["monitors"].([]any)
+	m0 := ms[0].(map[string]any)["input"].(map[string]any)
+	if m0["command"] != "tail -f app.log | grep --line-buffered ERROR" || m0["description"] != "errors in app.log" || m0["timeout_ms"] != 1200000.0 || m0["ws"] != nil {
+		t.Fatalf("monitor input with the time left:\n%s", b)
+	}
+	m1 := ms[1].(map[string]any)["input"].(map[string]any)
+	if m1["ws"].(map[string]any)["url"] != "wss://events.example/stream" || m1["command"] != nil || m1["timeout_ms"] != 1000.0 {
+		t.Fatalf("WebSocket monitor, at least 1 s:\n%s", b)
+	}
+	if !strings.Contains(string(b), `"fire_at"`) || !strings.Contains(string(b), `"expires_at"`) || strings.Contains(string(b), `\u003c`) {
+		t.Fatalf("times listed, prompt kept as typed:\n%s", b)
+	}
+
+	// A wakeup already due (the handoff turn ran past it): the shortest delay.
+	j.Wakeup.At = now.Add(-5 * time.Minute)
+	if d := carryOf(j, now).Wakeup.Input.DelaySeconds; d != 60 {
+		t.Fatalf("overdue wakeup: 60 s, got %d", d)
 	}
 }

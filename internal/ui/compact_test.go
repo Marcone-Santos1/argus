@@ -168,7 +168,7 @@ func TestHandoffWithRealTmux(t *testing.T) {
 	if !strings.Contains(string(b), "args:Continue the work described in "+file) {
 		t.Fatalf("new conversation with the resume text:\n%s", b)
 	}
-	if tasks := filepath.Join(p.State, "_handoff", id+".tasks.json"); !strings.Contains(string(b), "Read "+tasks+" and recreate each one with CronCreate") {
+	if tasks := filepath.Join(p.State, "_handoff", id+".tasks.json"); !strings.Contains(string(b), "read "+tasks+" and recreate each item listed there") {
 		t.Fatalf("the scheduled job is carried:\n%s", b)
 	}
 	pn.agents[0].Session = ""

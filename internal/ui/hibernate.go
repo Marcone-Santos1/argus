@@ -17,8 +17,9 @@ import (
 const stAsleep = "asleep"
 
 // canHibernate: a finished Claude session not in sight, untouched for the
-// configured time, with nothing running behind it, no scheduled job still
-// due (they die with the process) and a conversation to resume.
+// configured time, with nothing running behind it, no scheduled job, loop
+// wakeup or monitor still live (they die with the process) and a
+// conversation to resume.
 func (p *Panel) canHibernate(a agent, now time.Time, after time.Duration) bool {
 	if after <= 0 || !a.Asleep.IsZero() || a.Displayed || a.Since.IsZero() || now.Sub(a.Since) < after {
 		return false
@@ -36,7 +37,7 @@ func (p *Panel) canHibernate(a agent, now time.Time, after time.Duration) bool {
 	if !ok || prof.Label() != history.Claude {
 		return false
 	}
-	return len(p.pendingTasks(a, now)) == 0 // last: it may read the transcript
+	return p.pendingJobs(a, now).Empty() // last: it may read the transcript
 }
 
 // hibernateIdle runs on the tick: it only compares times, and calls tmux
