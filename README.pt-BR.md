@@ -74,7 +74,7 @@ O `argus install` acrescenta um hook às configurações de cada agente, ao lado
 | `y` | responde uma sessão que espera você, da lista |
 | `n` | nova sessão: projeto e perfil (um caminho começando com `/` ou `~` escolhe qualquer pasta; dá para criar) |
 | `w` | nova sessão num worktree do repositório selecionado |
-| `h` | histórico completo, com busca por título e texto |
+| `h` | histórico completo, com busca por título e texto; uma cadeia de handoffs é uma linha, também com filtro, com as conversas anteriores cujo título casa embaixo dela (→ ← abrem e fecham) |
 | `/` | filtra a lista |
 | `r` | renomeia a sessão (o nome fica com a conversa) |
 | `R` | reinicia a sessão na mesma conversa, para pegar MCP, skills ou configurações novas |

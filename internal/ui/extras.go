@@ -686,7 +686,7 @@ func (p *Panel) stopSearch() {
 // isContentHit reports a conversation found by its text, not its title.
 func (p *Panel) isContentHit(e history.Entry) bool {
 	_, ok := p.contentHits[e.Key()]
-	return ok && !matchTerms(e.Dir+" "+e.Title+" "+e.Profile+" "+e.Tool, p.filter)
+	return ok && !histMatch(e, p.filter)
 }
 
 // replyShown reports whether the session's last reply goes under it.

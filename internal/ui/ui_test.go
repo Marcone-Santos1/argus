@@ -355,7 +355,7 @@ func TestPickAnyFolder(t *testing.T) {
 
 // A chain of handoffs is one row in the history, its newest conversation
 // with how many it has; → shows the earlier ones under it and ← hides them.
-// A filter matches every conversation, and the folders list only the newest.
+// A filter keeps the chain as one row, and the folders list only the newest.
 func TestHistoryChains(t *testing.T) {
 	p := testPanel(t)
 	now := time.Now()
@@ -402,11 +402,42 @@ func TestHistoryChains(t *testing.T) {
 	if got := rows(); got != "c3 x" || p.histSel != 0 {
 		t.Fatalf("closed from an earlier one: %s, selected %d", got, p.histSel)
 	}
+	// A filter keeps the chain as one row; an earlier conversation goes under
+	// it only when its own title matches.
+	for filter, want := range map[string]string{
+		"p/dd":       "c3",
+		"dd":         "c3 x", // reDDit
+		"natal":      "c3 -a",
+		"dd natal":   "c3 -a",
+		"velvet":     "c3 -b",
+		"reddit":     "x",
+		"advent":     "c3",
+		"nada disso": "",
+	} {
+		p.filter = filter
+		p.applyHistFilter()
+		if got := rows(); got != want {
+			t.Fatalf("filter %q: %s, want %s", filter, got, want)
+		}
+	}
 	p.filter = "natal"
 	p.applyHistFilter()
-	if got := rows(); got != "a" {
-		t.Fatalf("a filter finds an earlier conversation: %s", got)
+	p.histSel = 0
+	p.keyHistory("right")
+	if got := rows(); got != "c3 -b -a" {
+		t.Fatalf("opened with a filter: %s", got)
 	}
+	p.keyHistory("left")
+	// The newest of a chain listed for an earlier one's title is not listed
+	// again among the conversations found by their text.
+	p.contentHits = map[string]string{newest.Key(): "…natal…"}
+	p.applyHistFilter()
+	if got := rows(); got != "c3 -a" {
+		t.Fatalf("a text hit already listed: %s", got)
+	}
+	p.contentHits = nil
+	p.filter = ""
+	p.applyHistFilter()
 
 	p.mode = modeList
 	p.rebuildItems("")

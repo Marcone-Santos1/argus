@@ -74,7 +74,7 @@ go install github.com/Marcone-Santos1/argus/cmd/argus@latest                    
 | `y` | answer a session waiting for you, from the list |
 | `n` | new session: project and profile (a path starting with `/` or `~` picks any folder; it can be created) |
 | `w` | new session in a worktree of the selected repository |
-| `h` | full history, searchable by title and text; a chain of handoffs is one row (→ ← open and close it) |
+| `h` | full history, searchable by title and text; a chain of handoffs is one row, also when filtering, with the earlier conversations whose title matches under it (→ ← open and close it) |
 | `/` | filter the list |
 | `r` | rename the session (the name stays with the conversation) |
 | `R` | restart the session on the same conversation, to pick up new MCP servers, skills or settings |

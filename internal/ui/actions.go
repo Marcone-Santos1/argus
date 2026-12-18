@@ -490,38 +490,57 @@ type histRow struct {
 
 // applyHistFilter shows the conversations whose title, folder or account
 // match, then the ones found by their text (when a search has finished).
-// Without a filter, a chain of handoffs is one row (its newest
-// conversation); → opens it. A filter matches every conversation.
+// A chain of handoffs is one row (its newest conversation), with or without
+// a filter; → opens it. With a filter the chain is listed when any of its
+// conversations matches, and an earlier one goes under it only when its own
+// title is what matches: "dd" lists the chain once, "natal" also shows the
+// earlier "Natal do grupo" under it.
 func (p *Panel) applyHistFilter() {
 	p.histShown = p.histShown[:0]
+	shown := map[string]bool{}
+	add := func(r histRow) {
+		p.histShown = append(p.histShown, r)
+		shown[r.Key()] = true
+	}
 	for _, e := range p.histAll {
-		if p.filter != "" {
-			if matchTerms(e.Dir+" "+e.Title+" "+e.Profile+" "+e.Tool, p.filter) {
-				p.histShown = append(p.histShown, histRow{Entry: e})
-			}
-			continue
-		}
 		if p.chains.Continued(e) {
 			continue
 		}
 		earlier := p.chains.Earlier(e)
+		open := len(earlier) > 0 && p.histOpen[e.Key()]
+		hit := p.filter == "" || histMatch(e, p.filter)
+		var under []history.Entry
+		for _, x := range earlier {
+			m := p.filter != "" && histMatch(x, p.filter)
+			hit = hit || m
+			if open || (m && !matchTerms(x.Dir+" "+x.Profile+" "+x.Tool, p.filter)) {
+				under = append(under, x)
+			}
+		}
+		if !hit {
+			continue
+		}
 		row := histRow{Entry: e}
 		if len(earlier) > 0 {
 			row.chain = len(earlier) + 1
 		}
-		p.histShown = append(p.histShown, row)
-		if row.chain > 0 && p.histOpen[e.Key()] {
-			for _, x := range earlier {
-				p.histShown = append(p.histShown, histRow{Entry: x, earlier: true})
-			}
+		add(row)
+		for _, x := range under {
+			add(histRow{Entry: x, earlier: true})
 		}
 	}
 	for _, e := range p.histAll {
-		if p.isContentHit(e) {
-			p.histShown = append(p.histShown, histRow{Entry: e})
+		if p.isContentHit(e) && !shown[e.Key()] {
+			add(histRow{Entry: e})
 		}
 	}
 	p.histSel = clamp(p.histSel, len(p.histShown))
+}
+
+// histMatch: the filter's words are in the conversation's folder, title,
+// account or tool.
+func histMatch(e history.Entry, filter string) bool {
+	return matchTerms(e.Dir+" "+e.Title+" "+e.Profile+" "+e.Tool, filter)
 }
 
 // openChain shows (open) or hides the earlier conversations of the selected
