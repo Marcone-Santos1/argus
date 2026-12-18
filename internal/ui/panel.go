@@ -97,8 +97,10 @@ type Panel struct {
 	confirmNo  func() // run when the confirmation is declined
 
 	histAll     []history.Entry
-	histShown   []history.Entry
+	histShown   []histRow
 	histSel     int
+	chains      history.Chains  // handoff chains of histAll
+	histOpen    map[string]bool // chains shown whole in the history (key of the newest)
 	resume      *history.Entry
 	profChoices []config.Profile
 	worktreeOf  string // repository when creating a session in a worktree
@@ -246,7 +248,7 @@ func New(d Deps) *Panel {
 		usage: map[string]usage.Info{}, meters: map[string]usage.Meter{}, extrasSeen: map[string]bool{}, seenAt: map[string]time.Time{}, bgAgents: map[string]int{}, handoffs: map[string]string{}, handoffAuto: map[string]bool{}, handoffWarn: map[string]bool{}, compacted: map[string]time.Time{}, transcripts: map[string]string{}, taskReads: map[string]taskRead{}, shells: map[string]int{}, sized: map[string]string{},
 		res: map[string]sessRes{}, cpuPrev: map[int]uint64{}, cpuSeries: map[string][]float64{},
 		screens: map[string][]string{},
-		prompts: map[string]prompt{}, expanded: map[string]bool{}, editors: map[string]string{}, lastEdit: map[string]string{}, codeOpen: map[string]bool{}, themeFiles: map[string]themeFile{}, titleOf: map[string]string{}, captureC: make(chan string, 8),
+		prompts: map[string]prompt{}, expanded: map[string]bool{}, editors: map[string]string{}, lastEdit: map[string]string{}, codeOpen: map[string]bool{}, themeFiles: map[string]themeFile{}, titleOf: map[string]string{}, histOpen: map[string]bool{}, captureC: make(chan string, 8),
 		oc: map[string]status.Opencode{}, lastState: map[string]string{}, titles: map[string]string{},
 		out: bufio.NewWriterSize(os.Stdout, 32<<10), w: 40, h: 20,
 	}

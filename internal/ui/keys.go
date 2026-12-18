@@ -157,8 +157,12 @@ func (p *Panel) keyHistory(k string) {
 		}
 	case "enter":
 		if len(p.histShown) > 0 {
-			p.resumeEntry(p.histShown[p.histSel])
+			p.resumeEntry(p.histShown[p.histSel].Entry)
 		}
+	case "right":
+		p.openChain(true)
+	case "left":
+		p.openChain(false)
 	default:
 		if editText(&p.filter, k) {
 			p.histSel = 0

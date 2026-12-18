@@ -226,3 +226,106 @@ func TestAccountOf(t *testing.T) {
 		t.Fatalf("account: %q", got)
 	}
 }
+
+const (
+	hA = "01a2859b-6483-7c72-a23b-e1538180f419"
+	hB = "01a288d5-7428-7cf3-9638-eb010f0f4126"
+	hC = "01a281ec-7bde-7993-8bd9-f723a37fec33"
+)
+
+// handoffTranscript is a conversation started from handoff from that wrote
+// handoff to into an Argus handoff file at the end.
+func handoffTranscript(from, to string) []string {
+	ls := []string{line(map[string]any{"type": "user", "cwd": "/p/x", "message": map[string]any{
+		"content": "Continue the work of session x from its ai-memory handoff (handoff_id=" + from + " workspace=default project=x)."}})}
+	ls = append(ls,
+		// An id printed in a reply or read by a command is not a handoff made here.
+		line(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+			map[string]any{"type": "text", "text": "the old one was handoff_id=" + hC}}}}),
+		line(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+			map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": "grep handoff_id=" + hC + " ~/notes"}}}}}),
+	)
+	if to != "" {
+		ls = append(ls, line(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+			map[string]any{"type": "tool_use", "name": "Write", "input": map[string]any{
+				"file_path": "/home/u/.local/state/argus/_handoff/abc123.md",
+				"content":   "handoff_id=" + to + " workspace=default project=x\ntitle: Next step\n"}}}}}))
+	}
+	return ls
+}
+
+func TestParseTranscriptHandoffs(t *testing.T) {
+	dir := t.TempDir()
+	path := writeTranscript(t, dir, "h1", handoffTranscript(hA, hB)...)
+	fi, _ := os.Stat(path)
+	e, _ := ParseTranscript(path, fi.Size())
+	if e.From != hA || e.To != hB {
+		t.Fatalf("from %q to %q", e.From, e.To)
+	}
+	// Started from a handoff and wrote none (yet): only From.
+	path = writeTranscript(t, dir, "h2", handoffTranscript(hA, "")...)
+	fi, _ = os.Stat(path)
+	if e, _ := ParseTranscript(path, fi.Size()); e.From != hA || e.To != "" {
+		t.Fatalf("no handoff written: from %q to %q", e.From, e.To)
+	}
+}
+
+// An index written before the handoff ids is read again once.
+func TestLoaderReadsOldIndexAgain(t *testing.T) {
+	home := t.TempDir()
+	projects := filepath.Join(home, "projects")
+	d := filepath.Join(projects, "-x")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ls := handoffTranscript(hA, hB)
+	ls[0] = strings.Replace(ls[0], `"/p/x"`, `"`+home+`"`, 1)
+	path := writeTranscript(t, d, "h1", ls...)
+	fi, _ := os.Stat(path)
+	cache := filepath.Join(home, "cache.json")
+	old := map[string]any{path: map[string]any{"size": fi.Size(), "mtime": fi.ModTime().UnixNano(),
+		"entry": map[string]any{"tool": Claude, "id": "h1", "dir": home, "title": "cached"}}}
+	b, _ := json.Marshal(old)
+	_ = os.WriteFile(cache, b, 0o644)
+
+	es := (&Loader{ClaudeProjects: projects, Cache: cache}).Load()
+	if len(es) != 1 || es[0].From != hA || es[0].To != hB {
+		t.Fatalf("old index item read again: %+v", es)
+	}
+}
+
+func TestChains(t *testing.T) {
+	now := time.Now()
+	a := Entry{Tool: Claude, ID: "a", To: hA, Updated: now.Add(-3 * time.Hour)}
+	b := Entry{Tool: Claude, ID: "b", From: hA, To: hB, Updated: now.Add(-2 * time.Hour)}
+	c := Entry{Tool: Claude, ID: "c", From: hB, Updated: now.Add(-time.Hour)}
+	c2 := Entry{Tool: Claude, ID: "c2", From: hB, Updated: now}   // the same handoff opened twice
+	alone := Entry{Tool: Claude, ID: "d", From: hC, Updated: now} // its handoff's writer is gone
+	ch := NewChains([]Entry{c2, c, alone, b, a})
+	for _, e := range []Entry{a, b} {
+		if !ch.Continued(e) {
+			t.Errorf("%s was continued", e.ID)
+		}
+	}
+	for _, e := range []Entry{c, c2, alone} {
+		if ch.Continued(e) {
+			t.Errorf("%s is the newest of its chain", e.ID)
+		}
+	}
+	ids := func(es []Entry) string {
+		var s []string
+		for _, e := range es {
+			s = append(s, e.ID)
+		}
+		return strings.Join(s, ",")
+	}
+	if got := ids(ch.Earlier(c)); got != "b,a" {
+		t.Errorf("earlier than c: %s", got)
+	}
+	if got := ids(ch.Earlier(c2)); got != "b,a" {
+		t.Errorf("earlier than c2: %s", got)
+	}
+	if got := ids(ch.Earlier(alone)); got != "" {
+		t.Errorf("earlier than a conversation whose handoff's writer is gone: %s", got)
+	}
+}

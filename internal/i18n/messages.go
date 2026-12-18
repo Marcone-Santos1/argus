@@ -71,6 +71,7 @@ var messages = map[string][2]string{
 	"hint.back":        {"esc back", "esc voltar"},
 	"hint.typeHistory": {"type to filter (project, title, account)", "digite para filtrar (projeto, título, conta)"},
 	"hint.resume":      {"⏎ resume", "⏎ retomar"},
+	"hint.chain":       {"→← handoff chain", "→← cadeia de handoffs"},
 	"hint.help":        {"? help", "? ajuda"},
 
 	// Help screen.

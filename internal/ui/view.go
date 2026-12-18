@@ -613,7 +613,7 @@ func (p *Panel) viewHistory() []string {
 	} else if n := len(p.contentHits); n > 0 {
 		inText := 0
 		for _, e := range p.histShown {
-			if p.isContentHit(e) {
+			if p.isContentHit(e.Entry) {
 				inText++
 			}
 		}
@@ -633,13 +633,17 @@ func (p *Panel) viewHistory() []string {
 	const ageW = 4
 	tagW := 4
 	titleW := w - 1 - projW - 2 - tagW - 1 - ageW - 1
-	for i, e := range p.histShown {
-		title := e.Title
-		if p.isContentHit(e) {
-			title = "≈ " + title
+	chains := false
+	for _, e := range p.histShown {
+		if e.chain > 0 {
+			chains = true
+			break
 		}
+	}
+	for i, e := range p.histShown {
+		title := p.histTitle(e, chains, titleW)
 		line := " " + fit(filepath.Base(e.Dir), projW) + "  " + fit(title, titleW) + " " +
-			fit(p.entryTag(e), tagW) + fmt.Sprintf("%*s ", ageW, status.Short(now.Sub(e.Updated)))
+			fit(p.entryTag(e.Entry), tagW) + fmt.Sprintf("%*s ", ageW, status.Short(now.Sub(e.Updated)))
 		switch {
 		case i == p.histSel:
 			line = bgSel + fit(line, w) + reset
@@ -650,12 +654,45 @@ func (p *Panel) viewHistory() []string {
 	}
 	foot := []string{dim + strings.Repeat("─", w) + reset}
 	if p.histSel < len(p.histShown) {
-		if snip, ok := p.contentHits[p.histShown[p.histSel].Key()]; ok && p.isContentHit(p.histShown[p.histSel]) {
+		if snip, ok := p.contentHits[p.histShown[p.histSel].Key()]; ok && p.isContentHit(p.histShown[p.histSel].Entry) {
 			foot = append(foot, line(w, "", sp(" ❝ ", cAccent), sp(snip, cQuiet)))
 		}
 	}
-	foot = append(foot, wrapHints(tr("hint.typeHistory", "hint.pick", "hint.resume", "hint.back"), w)...)
+	hints := []string{"hint.typeHistory", "hint.pick", "hint.resume"}
+	if chains {
+		hints = append(hints, "hint.chain")
+	}
+	foot = append(foot, wrapHints(tr(append(hints, "hint.back")...), w)...)
 	return p.layoutClick(body, listTargets(4, len(p.histShown)), foot, p.histSel+4)
+}
+
+// histTitle is a history row's title: "≈" for a hit in the text; with
+// chains on screen, ▸/▾ and how many conversations a chain has, and its
+// earlier ones indented under it.
+func (p *Panel) histTitle(e histRow, chains bool, w int) string {
+	title := e.Title
+	if p.isContentHit(e.Entry) {
+		title = "≈ " + title
+	}
+	if !chains {
+		return title
+	}
+	switch {
+	case e.earlier:
+		return "  └ " + title
+	case e.chain == 0:
+		return "  " + title
+	}
+	mark := "▸ "
+	if p.histOpen[e.Key()] {
+		mark = "▾ "
+	}
+	count := fmt.Sprintf(" (%d)", e.chain)
+	title = mark + title
+	if width(title)+width(count) > w {
+		title = fit(title, max(w-width(count), 1))
+	}
+	return title + count
 }
 
 // tr translates a list of message keys.

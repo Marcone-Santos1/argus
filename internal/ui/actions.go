@@ -417,10 +417,12 @@ func (p *Panel) openHistory() {
 	p.mode = modeHistory
 	p.filter = ""
 	p.histSel = 0
+	p.histOpen = map[string]bool{}
 	p.resume = nil
 	p.setZoom(true)
 	t := time.Now()
 	p.histAll = p.withRemembered(p.hist.Load())
+	p.chains = history.NewChains(p.histAll)
 	p.metrics["history_ms"] = float64(time.Since(t).Microseconds()) / 1000
 	p.saveMetrics()
 	p.applyHistFilter()
@@ -440,6 +442,7 @@ func (p *Panel) refreshRecent() {
 func (p *Panel) setRecent(all []history.Entry) {
 	key := p.selKey()
 	p.histAll = p.withRemembered(all)
+	p.chains = history.NewChains(p.histAll)
 	for _, e := range p.histAll {
 		if e.Title != "" {
 			p.titleOf[e.ID] = e.Title
@@ -476,21 +479,72 @@ func matchTerms(hay, filter string) bool {
 	return true
 }
 
+// histRow is a line of the history: a conversation, the newest of a chain of
+// handoffs (chain = how many conversations it has) or, under an open chain,
+// an earlier one (earlier).
+type histRow struct {
+	history.Entry
+	chain   int
+	earlier bool
+}
+
 // applyHistFilter shows the conversations whose title, folder or account
 // match, then the ones found by their text (when a search has finished).
+// Without a filter, a chain of handoffs is one row (its newest
+// conversation); → opens it. A filter matches every conversation.
 func (p *Panel) applyHistFilter() {
 	p.histShown = p.histShown[:0]
 	for _, e := range p.histAll {
-		if matchTerms(e.Dir+" "+e.Title+" "+e.Profile+" "+e.Tool, p.filter) {
-			p.histShown = append(p.histShown, e)
+		if p.filter != "" {
+			if matchTerms(e.Dir+" "+e.Title+" "+e.Profile+" "+e.Tool, p.filter) {
+				p.histShown = append(p.histShown, histRow{Entry: e})
+			}
+			continue
+		}
+		if p.chains.Continued(e) {
+			continue
+		}
+		earlier := p.chains.Earlier(e)
+		row := histRow{Entry: e}
+		if len(earlier) > 0 {
+			row.chain = len(earlier) + 1
+		}
+		p.histShown = append(p.histShown, row)
+		if row.chain > 0 && p.histOpen[e.Key()] {
+			for _, x := range earlier {
+				p.histShown = append(p.histShown, histRow{Entry: x, earlier: true})
+			}
 		}
 	}
 	for _, e := range p.histAll {
 		if p.isContentHit(e) {
-			p.histShown = append(p.histShown, e)
+			p.histShown = append(p.histShown, histRow{Entry: e})
 		}
 	}
 	p.histSel = clamp(p.histSel, len(p.histShown))
+}
+
+// openChain shows (open) or hides the earlier conversations of the selected
+// chain; on an earlier one, closing goes back to the chain's newest.
+func (p *Panel) openChain(open bool) {
+	if p.histSel >= len(p.histShown) {
+		return
+	}
+	head := p.histSel
+	for head > 0 && p.histShown[head].earlier {
+		head--
+	}
+	r := p.histShown[head]
+	if r.chain == 0 || p.histOpen[r.Key()] == open {
+		return
+	}
+	if open {
+		p.histOpen[r.Key()] = true
+	} else {
+		delete(p.histOpen, r.Key())
+		p.histSel = head
+	}
+	p.applyHistFilter()
 }
 
 func (p *Panel) applyFilter() {

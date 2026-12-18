@@ -352,3 +352,75 @@ func TestPickAnyFolder(t *testing.T) {
 		t.Fatalf("tab goes into the folder: %q %+v", p.filter, p.filtered)
 	}
 }
+
+// A chain of handoffs is one row in the history, its newest conversation
+// with how many it has; → shows the earlier ones under it and ← hides them.
+// A filter matches every conversation, and the folders list only the newest.
+func TestHistoryChains(t *testing.T) {
+	p := testPanel(t)
+	now := time.Now()
+	const h1, h2 = "01a2859b-6483-7c72-a23b-e1538180f419", "01a288d5-7428-7cf3-9638-eb010f0f4126"
+	newest := history.Entry{Tool: "claude", ID: "c", Dir: "/p/dd", Title: "Advent of Sin", From: h2, Updated: now}
+	other := history.Entry{Tool: "claude", ID: "x", Dir: "/p/plane", Title: "Reddit", Updated: now.Add(-time.Minute)}
+	mid := history.Entry{Tool: "claude", ID: "b", Dir: "/p/dd", Title: "Velvet session dd handoff", From: h1, To: h2, Updated: now.Add(-time.Hour)}
+	first := history.Entry{Tool: "claude", ID: "a", Dir: "/p/dd", Title: "Natal do grupo", To: h1, Updated: now.Add(-2 * time.Hour)}
+	p.histAll = []history.Entry{newest, other, mid, first}
+	p.chains = history.NewChains(p.histAll)
+	p.mode = modeHistory
+	rows := func() string {
+		var got []string
+		for _, r := range p.histShown {
+			s := r.ID
+			if r.chain > 0 {
+				s += fmt.Sprint(r.chain)
+			}
+			if r.earlier {
+				s = "-" + s
+			}
+			got = append(got, s)
+		}
+		return strings.Join(got, " ")
+	}
+	p.applyHistFilter()
+	if got := rows(); got != "c3 x" {
+		t.Fatalf("one row per chain: %s", got)
+	}
+	p.w, p.h = 100, 30
+	if v := strings.Join(p.viewHistory(), "\n"); !strings.Contains(v, "▸ Advent of Sin (3)") || !strings.Contains(v, "  Reddit") {
+		t.Fatalf("chain row:\n%s", v)
+	}
+	p.histSel = 0
+	p.keyHistory("right")
+	if got := rows(); got != "c3 -b -a x" {
+		t.Fatalf("opened: %s", got)
+	}
+	if v := strings.Join(p.viewHistory(), "\n"); !strings.Contains(v, "▾ Advent of Sin (3)") || !strings.Contains(v, "└ Natal do grupo") {
+		t.Fatalf("open chain:\n%s", v)
+	}
+	p.histSel = 2
+	p.keyHistory("left")
+	if got := rows(); got != "c3 x" || p.histSel != 0 {
+		t.Fatalf("closed from an earlier one: %s, selected %d", got, p.histSel)
+	}
+	p.filter = "natal"
+	p.applyHistFilter()
+	if got := rows(); got != "a" {
+		t.Fatalf("a filter finds an earlier conversation: %s", got)
+	}
+
+	p.mode = modeList
+	p.rebuildItems("")
+	p.selectKey("f:" + recentKey)
+	p.handleKey("enter")
+	p.selectKey("f:/p/dd")
+	p.handleKey("enter")
+	var dd []string
+	for _, it := range p.items {
+		if it.dir == "/p/dd" && it.agent < 0 && !it.folder {
+			dd = append(dd, it.entry.ID)
+		}
+	}
+	if strings.Join(dd, " ") != "c" {
+		t.Fatalf("the folder lists only the newest of the chain: %v", dd)
+	}
+}

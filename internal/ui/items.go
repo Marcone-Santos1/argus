@@ -130,7 +130,9 @@ func (p *Panel) rebuildItems(keep string) {
 			dirs = append(dirs, e.Dir)
 			byDir[e.Dir] = nil
 		}
-		if open[e.ID] {
+		// An open one is not listed again; an earlier link of a handoff
+		// chain is reached from the history (h), not listed beside its newest.
+		if open[e.ID] || (p.listFilter == "" && p.chains.Continued(e)) {
 			continue
 		}
 		count[e.Dir]++

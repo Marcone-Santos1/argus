@@ -38,6 +38,11 @@ type Entry struct {
 	Account string    `json:"account"` // accountUuid (Claude)
 	Updated time.Time `json:"updated"`
 	Profile string    `json:"-"` // suggested profile; empty = ask
+	// Handoffs (Claude): the id this conversation was started from (in its
+	// first prompt) and the one it wrote for the next conversation (into an
+	// Argus handoff file). They link a chain of handoffs.
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
 }
 
 // Key identifies the conversation across tools.
@@ -60,8 +65,13 @@ type Loader struct {
 type cacheItem struct {
 	Size  int64 `json:"size"`
 	MTime int64 `json:"mtime"`
+	V     int   `json:"v,omitempty"`
 	Entry Entry `json:"entry"`
 }
+
+// cacheVersion changes when ParseTranscript reads something new: older
+// items are read again once (version 1: the handoff ids).
+const cacheVersion = 1
 
 // Chunk is how much is read from the start and the end of each transcript.
 const Chunk = 512 << 10
@@ -95,13 +105,13 @@ func (l *Loader) Load() []Entry {
 				continue
 			}
 			item, ok := cache[path]
-			if !ok || item.Size != fi.Size() || item.MTime != fi.ModTime().UnixNano() {
+			if !ok || item.Size != fi.Size() || item.MTime != fi.ModTime().UnixNano() || item.V != cacheVersion {
 				e, ok := ParseTranscript(path, fi.Size())
 				if !ok {
 					continue
 				}
 				e.Updated = fi.ModTime()
-				item = cacheItem{Size: fi.Size(), MTime: fi.ModTime().UnixNano(), Entry: e}
+				item = cacheItem{Size: fi.Size(), MTime: fi.ModTime().UnixNano(), V: cacheVersion, Entry: e}
 			}
 			fresh[path] = item
 			out = append(out, item.Entry)
@@ -195,10 +205,85 @@ func ParseTranscript(path string, size int64) (Entry, bool) {
 	if (e.Title == "" || e.Account == "") && tailOff > 0 {
 		scanMeta(head, &e)
 	}
+	first := FirstPrompt(head)
 	if e.Title == "" {
-		e.Title = FirstPrompt(head)
+		e.Title = first
 	}
+	if m := handoffIDRe.FindStringSubmatch(first); m != nil {
+		e.From = m[1]
+	}
+	e.To = handoffWritten(tail, e.From)
 	return e, e.Dir != ""
+}
+
+// handoffIDRe is an ai-memory handoff id as Argus passes it on.
+var handoffIDRe = regexp.MustCompile(`handoff_id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`)
+
+// handoffWritten is the last handoff id the conversation wrote into an
+// Argus handoff file (a tool call that names _handoff/), other than the one
+// it started from. Only tool calls count: a pasted id or a printed one is
+// not a handoff this conversation made.
+func handoffWritten(tail []byte, from string) string {
+	lines := bytes.Split(tail, []byte{'\n'})
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := lines[i]
+		if !bytes.Contains(l, []byte(`"tool_use"`)) || !bytes.Contains(l, []byte(`_handoff/`)) ||
+			!bytes.Contains(l, []byte(`"type":"assistant"`)) {
+			continue
+		}
+		ms := handoffIDRe.FindAllSubmatch(l, -1)
+		for j := len(ms) - 1; j >= 0; j-- {
+			if id := string(ms[j][1]); id != from {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
+// Chains links each conversation started from a handoff to the one that
+// wrote it, so a list can show one row per chain.
+type Chains struct {
+	byTo      map[string]Entry // handoff id -> the conversation that wrote it
+	continued map[string]bool  // keys of conversations another one continued
+}
+
+// NewChains indexes the conversations' handoffs.
+func NewChains(es []Entry) Chains {
+	c := Chains{byTo: map[string]Entry{}, continued: map[string]bool{}}
+	for _, e := range es {
+		if e.To == "" {
+			continue
+		}
+		if old, ok := c.byTo[e.To]; !ok || e.Updated.After(old.Updated) {
+			c.byTo[e.To] = e
+		}
+	}
+	for _, e := range es {
+		if prev, ok := c.byTo[e.From]; ok && e.From != "" && prev.Key() != e.Key() {
+			c.continued[prev.Key()] = true
+		}
+	}
+	return c
+}
+
+// Continued: a later conversation picked up this one's handoff.
+func (c Chains) Continued(e Entry) bool { return c.continued[e.Key()] }
+
+// Earlier lists the conversations before e in its chain, newest first.
+func (c Chains) Earlier(e Entry) []Entry {
+	var out []Entry
+	seen := map[string]bool{e.Key(): true}
+	for cur := e; cur.From != ""; {
+		prev, ok := c.byTo[cur.From]
+		if !ok || seen[prev.Key()] {
+			break
+		}
+		seen[prev.Key()] = true
+		out = append(out, prev)
+		cur = prev
+	}
+	return out
 }
 
 // scanMeta searches backwards for the latest title and the account.
