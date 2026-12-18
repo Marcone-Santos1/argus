@@ -556,6 +556,7 @@ func (p *Panel) isOpencode(a agent) bool {
 // refreshStatus re-reads a session's state; notifies (when asked) on a change.
 func (p *Panel) refreshStatus(i int, notify bool) {
 	a := &p.agents[i]
+	session := a.Session
 	st, since := status.Read(p.d.Paths.Status(a.ID))
 	if !a.Asleep.IsZero() {
 		st, since = stAsleep, a.Asleep
@@ -568,6 +569,13 @@ func (p *Panel) refreshStatus(i int, notify bool) {
 		if oc, ok := p.opencodeFor(a); ok && oc.Changed.After(since) {
 			st, since = oc.Status, oc.Changed
 		}
+	}
+	// The restore list must hold the new id now. A handoff saves the list
+	// with the id still empty (the hook reports it a second later) and the
+	// next reconcile can be hours away: a restart in between brought the
+	// session back as a blank conversation, and the named one was orphaned.
+	if a.Session != session {
+		p.saveSnapshot()
 	}
 	prev, seen := p.lastState[a.ID]
 	// A turn that ended with background agents still running: the session

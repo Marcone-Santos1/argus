@@ -97,6 +97,37 @@ func TestRestoreAfterServerDies(t *testing.T) {
 	}
 }
 
+// A handoff saves the restore list before the hook reports the new
+// conversation's id. The id goes into the list as soon as it arrives: a
+// restart before the next reconcile brought the session back blank.
+func TestSnapshotTakesNewConversationID(t *testing.T) {
+	needTmux(t)
+	home := t.TempDir()
+	sock := fmt.Sprintf("argus-snapid-%d", os.Getpid())
+	p := paths.For(home, sock)
+	_ = os.MkdirAll(p.State, 0o755)
+	cfg, _ := config.Parse("[[profile]]\nname = \"fake\"\ngroup = \"PERSONAL\"\ncommand = \"sleep 300\"\n", home)
+
+	pn, tc := newServer(t, sock, p, cfg)
+	t.Cleanup(func() { _, _ = tc.Run("kill-server") })
+	pn.reconcile()
+	pn.offerRestore()
+	pn.createAgent(t.TempDir(), cfg.Profiles[0], nil, "")
+	pn.reconcile()
+	if snap := loadSnapshot(p.Snapshot(), cfg); len(snap) != 1 || snap[0].Session != "" {
+		t.Fatalf("restore list before the hook: %+v", snap)
+	}
+
+	const sid = "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f"
+	if err := os.WriteFile(p.Status(pn.agents[0].ID), []byte("idle\n"+sid+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pn.refreshStatus(0, false) // what the status watcher does, without a reconcile
+	if snap := loadSnapshot(p.Snapshot(), cfg); len(snap) != 1 || snap[0].Session != sid {
+		t.Fatalf("restore list after the hook reported the id: %+v", snap)
+	}
+}
+
 // A session waiting on a numbered prompt is answered from the list: the
 // option's number reaches the session.
 func TestAnswerFromList(t *testing.T) {
